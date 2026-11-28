@@ -701,7 +701,12 @@ class ChecklistService {
     const { Resvg } = require('@resvg/resvg-js');
     const svg = this.generatePreviewSvg(chk);
     const resvg = new Resvg(svg, {
-      fitTo: { mode: 'width', value: 1200 }
+      fitTo: { mode: 'width', value: 1200 },
+      font: {
+        loadSystemFonts: true,
+        defaultFontFamily: 'DejaVu Sans',
+        sansSerifFamily: 'DejaVu Sans'
+      }
     });
     return resvg.render().asPng();
   }
