@@ -167,6 +167,20 @@ const api = {
     update: (id, data) => api.request(`/api/remote-players/${encodeURIComponent(id)}`, { method: 'PATCH', body: data }),
     delete: (id) => api.request(`/api/remote-players/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     sendCommand: (id, command, params = {}) => api.request(`/api/remote-players/${encodeURIComponent(id)}/command`, { method: 'POST', body: { command, params } })
+  },
+
+  // Failsafes
+  failsafes: {
+    getAll: () => api.request('/api/failsafes'),
+    getActiveCount: () => api.request('/api/failsafes/active-count'),
+    create: (data) => api.request('/api/failsafes', { method: 'POST', body: data }),
+    update: (id, data) => api.request(`/api/failsafes/${encodeURIComponent(id)}`, { method: 'PUT', body: data }),
+    toggle: (id, enabled) => api.request(`/api/failsafes/${encodeURIComponent(id)}/toggle`, { method: 'PATCH', body: { enabled } }),
+    regenerateToken: (id) => api.request(`/api/failsafes/${encodeURIComponent(id)}/regenerate-token`, { method: 'POST' }),
+    delete: (id) => api.request(`/api/failsafes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    trigger: (id, payload = {}) => api.request(`/api/failsafes/${encodeURIComponent(id)}/trigger`, { method: 'POST', body: payload }),
+    cancel: (id) => api.request(`/api/failsafes/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+    testCondition: (data) => api.request('/api/failsafes/test-condition', { method: 'POST', body: data })
   }
 };
 

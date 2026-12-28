@@ -253,6 +253,7 @@
 .cat-AUTOMATION { background: rgba(121, 192, 255, 0.15); color: #79c0ff; border-color: rgba(121, 192, 255, 0.35); }
 .cat-DASHBOARD { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border-color: rgba(56, 189, 248, 0.35); }
 .cat-SERMON_SENDER { background: rgba(249, 115, 22, 0.15); color: #fb923c; border-color: rgba(249, 115, 22, 0.35); }
+.cat-FAILSAFE { background: rgba(248, 81, 73, 0.15); color: #f87171; border-color: rgba(248, 81, 73, 0.35); }
 .cat-AUDIT { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); }
 .cat-GENERAL { background: rgba(139, 148, 158, 0.15); color: var(--text-muted); border-color: rgba(139, 148, 158, 0.3); }
 
@@ -266,6 +267,7 @@
 [data-theme="white"] .cat-AUTOMATION { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
 [data-theme="white"] .cat-DASHBOARD { background: #f0f9ff; color: #0369a1; border-color: #bae6fd; }
 [data-theme="white"] .cat-SERMON_SENDER { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+[data-theme="white"] .cat-FAILSAFE { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
 [data-theme="white"] .cat-AUDIT { background: #f8fafc; color: #334155; border-color: #cbd5e1; }
 [data-theme="white"] .cat-GENERAL { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
 

@@ -14,8 +14,8 @@ function sanitizeObject(obj) {
   }
   const result = {};
   for (const [key, value] of Object.entries(obj)) {
-    // We do not sanitize raw automation body if it is meant to be a valid JSON or payload
-    if (key === 'body' || key === 'headers') {
+    // We do not sanitize raw automation body, headers, or condition expressions
+    if (key === 'body' || key === 'headers' || key === 'expr') {
       result[key] = value;
     } else if (typeof value === 'string') {
       result[key] = sanitizeString(value);

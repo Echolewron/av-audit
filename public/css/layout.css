@@ -183,6 +183,9 @@
 .nav-item[data-nav="checklists"] .nav-icon svg {
   stroke: #34d399; /* 📋 Emerald / Mint */
 }
+.nav-item[data-nav="failsafes"] .nav-icon svg {
+  stroke: #f87171; /* 🛡️ Coral / Red */
+}
 .nav-item[data-nav="roles"] .nav-icon svg {
   stroke: #fbbf24; /* 🛡️ Gold / Amber */
 }
@@ -202,6 +205,9 @@
 }
 [data-theme="white"] .nav-item[data-nav="checklists"] .nav-icon svg {
   stroke: #059669; /* Rich Emerald */
+}
+[data-theme="white"] .nav-item[data-nav="failsafes"] .nav-icon svg {
+  stroke: #dc2626; /* Rich Red */
 }
 [data-theme="white"] .nav-item[data-nav="roles"] .nav-icon svg {
   stroke: #d97706; /* Rich Amber Gold */

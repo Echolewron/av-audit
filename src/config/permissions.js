@@ -38,6 +38,10 @@ const PERMISSION_REGISTRY = {
     'control_playback',
     'manage_players'
   ],
+  failsafes: [
+    'access_nav',
+    'manage'
+  ],
   system: [
     'manage_updates'
   ]
@@ -58,6 +62,14 @@ const PERMISSION_METADATA = {
       access_nav: { label: 'Access Remote Player', description: 'Show and access Remote Player in navigation' },
       control_playback: { label: 'Control Playback', description: 'Play, pause, seek, adjust volume, and trigger songs' },
       manage_players: { label: 'Manage Player Instances', description: 'Generate pairing codes and remove/unpair players' }
+    }
+  },
+  failsafes: {
+    label: 'Failsafes',
+    description: 'Scheduled dead man\'s switches with HTTP notifications and cancel windows',
+    permissions: {
+      access_nav: { label: 'Access & Cancel Failsafes', description: 'Show Failsafes in navigation, view active countdowns, and cancel triggers' },
+      manage: { label: 'Manage Failsafes', description: 'Create, edit, delete, toggle, and manually trigger failsafes' }
     }
   },
   sermon_sender: {

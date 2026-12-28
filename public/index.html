@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="/css/dashboard.css?v=6.6">
   <link rel="stylesheet" href="/css/sermon-sender.css?v=6.6">
   <link rel="stylesheet" href="/css/remote-player.css?v=1.1">
+  <link rel="stylesheet" href="/css/failsafes.css?v=1.0">
   <script>
     (function () {
       try {
@@ -380,6 +381,19 @@
             </span>
             <span class="nav-text">Checklists</span>
             <span class="badge badge-success nav-badge" id="badge-active-checklists" style="display:none;">0</span>
+          </a>
+        </li>
+        <li class="nav-item" data-nav="failsafes">
+          <a class="nav-link" data-view="failsafes" data-title="Failsafes" id="nav-failsafes">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2.5 4.5 6v5.75c0 4.65 3.15 8.85 7.5 10.25 4.35-1.4 7.5-5.6 7.5-10.25V6L12 2.5Z" />
+                <path d="M12 8v4l2.5 1.5" />
+              </svg>
+            </span>
+            <span class="nav-text">Failsafes</span>
+            <span class="badge badge-danger nav-badge" id="badge-active-failsafes" style="display:none;">0</span>
           </a>
         </li>
         <li class="nav-item" data-nav="roles">
@@ -936,6 +950,11 @@
         <!-- ================= VIEW: REMOTE PLAYER ================= -->
         <section class="view-section" id="view-remote-player">
           <!-- Rendered dynamically by remotePlayerView.js -->
+        </section>
+
+        <!-- ================= VIEW: FAILSAFES ================= -->
+        <section class="view-section" id="view-failsafes">
+          <!-- Rendered dynamically by failsafesView.js -->
         </section>
 
         <!-- ================= VIEW 2: CHECKLIST EXECUTION VIEW ================= -->
@@ -2577,6 +2596,7 @@
   <script src="/js/libs/flatpickr.min.js"></script>
   <script src="/js/views/auditView.js?v=6.6"></script>
   <script src="/js/views/remotePlayerView.js?v=1.1"></script>
+  <script src="/js/views/failsafesView.js?v=1.0"></script>
   <script src="/js/app.js?v=6.7"></script>
 </body>
 

@@ -28,6 +28,7 @@ const app = {
     accountsView.init();
     auditView.init();
     if (window.sermonSenderView) sermonSenderView.init();
+    if (window.failsafesView) failsafesView.init();
     if (window.updateView) updateView.init();
 
     // Initialize sockets
@@ -81,6 +82,8 @@ const app = {
         if (this.currentView === 'dashboard') dashboardView.render();
         if (this.currentView === 'sermon-sender' && window.sermonSenderView) sermonSenderView.render();
         if (this.currentView === 'remote-player' && window.remotePlayerView) remotePlayerView.render();
+        if (this.currentView === 'failsafes' && window.failsafesView) failsafesView.loadFailsafes();
+        if (window.failsafesView) failsafesView.refreshBadge();
         if (this.currentView === 'roles') rolesView.loadRoles();
         if (this.currentView === 'accounts') accountsView.loadAccounts();
         if (this.currentView === 'audit') auditView.loadAuditLogs();
@@ -408,6 +411,8 @@ const app = {
       case 'checklists':
       case 'execution':
         return this.hasPermission('checklists', 'access_nav') || this.hasPermission('checklists', 'view_active');
+      case 'failsafes':
+        return this.hasPermission('failsafes', 'access_nav');
       case 'roles':
         return this.hasPermission('roles', 'access_nav') || this.hasPermission('roles', 'manage_roles');
       case 'accounts':
@@ -427,6 +432,7 @@ const app = {
       'sermon-sender': this.hasPermission('sermon_sender', 'access_nav'),
       'remote-player': this.hasPermission('remote_player', 'access_nav'),
       checklists: this.hasPermission('checklists', 'access_nav') || this.hasPermission('checklists', 'view_active'),
+      failsafes: this.hasPermission('failsafes', 'access_nav'),
       roles: this.hasPermission('roles', 'access_nav') || this.hasPermission('roles', 'manage_roles'),
       accounts: this.hasPermission('accounts', 'access_nav') || this.hasPermission('accounts', 'view_users') || this.hasPermission('accounts', 'admit_pending'),
       audit: this.hasPermission('audit', 'access_nav')
@@ -445,6 +451,10 @@ const app = {
 
     if (window.updateView && typeof window.updateView.updatePermissionsUI === 'function') {
       window.updateView.updatePermissionsUI();
+    }
+
+    if (window.failsafesView && typeof window.failsafesView.refreshBadge === 'function') {
+      window.failsafesView.refreshBadge();
     }
   },
 
@@ -511,6 +521,12 @@ const app = {
       case 'checklists':
         if (breadcrumb) breadcrumb.textContent = 'Active Checklists';
         checklistsView.loadChecklists();
+        break;
+      case 'failsafes':
+        if (breadcrumb) breadcrumb.textContent = 'Failsafes';
+        if (window.failsafesView && typeof window.failsafesView.loadFailsafes === 'function') {
+          failsafesView.loadFailsafes();
+        }
         break;
       case 'execution':
         if (breadcrumb) breadcrumb.textContent = 'Checklist Execution';

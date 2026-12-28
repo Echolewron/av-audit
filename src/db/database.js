@@ -32,6 +32,7 @@ let dbState = {
   sermon_settings: null,
   sermon_submissions: [],
   remote_players: [],
+  failsafes: [],
   settings: {
     retention_days: DEFAULT_LOG_RETENTION_DAYS
   }
@@ -124,6 +125,7 @@ function initDb() {
         },
         sermon_submissions: Array.isArray(loaded.sermon_submissions) ? loaded.sermon_submissions : [],
         remote_players: Array.isArray(loaded.remote_players) ? loaded.remote_players : [],
+        failsafes: Array.isArray(loaded.failsafes) ? loaded.failsafes : [],
         settings: Object.assign({ retention_days: DEFAULT_LOG_RETENTION_DAYS }, loaded.settings || {})
       };
       console.log(`Database loaded: ${dbState.users.length} users, ${dbState.roles.length} roles, ${dbState.dashboards.length} dashboards`);
@@ -909,6 +911,49 @@ const db = {
       const index = dbState.remote_players.findIndex(p => p.id === id);
       if (index === -1) return false;
       const [removed] = dbState.remote_players.splice(index, 1);
+      saveDb();
+      return removed;
+    }
+  },
+  failsafes: {
+    findAll: () => {
+      return Array.isArray(dbState.failsafes) ? [...dbState.failsafes] : [];
+    },
+    findById: (id) => {
+      if (!Array.isArray(dbState.failsafes)) return null;
+      return dbState.failsafes.find(f => f.id === id) || null;
+    },
+    create: (data) => {
+      if (!Array.isArray(dbState.failsafes)) dbState.failsafes = [];
+      const item = {
+        ...data,
+        id: data.id || `fs_${generateShortId(7)}`,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      dbState.failsafes.push(item);
+      saveDb();
+      return item;
+    },
+    update: (id, updates = {}) => {
+      if (!Array.isArray(dbState.failsafes)) return null;
+      const index = dbState.failsafes.findIndex(f => f.id === id);
+      if (index === -1) return null;
+      const updated = {
+        ...dbState.failsafes[index],
+        ...updates,
+        id,
+        updated_at: new Date().toISOString()
+      };
+      dbState.failsafes[index] = updated;
+      saveDb();
+      return updated;
+    },
+    delete: (id) => {
+      if (!Array.isArray(dbState.failsafes)) return false;
+      const index = dbState.failsafes.findIndex(f => f.id === id);
+      if (index === -1) return false;
+      const [removed] = dbState.failsafes.splice(index, 1);
       saveDb();
       return removed;
     }

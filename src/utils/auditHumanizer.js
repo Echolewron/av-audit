@@ -227,6 +227,69 @@ function humanizeAuditLog(log, dbState = null) {
       summary = rawMsg || 'Updated Sermon Sender email and compression configuration.';
       break;
 
+    // 🛡️ FAILSAFES
+    case 'FAILSAFE_CREATED': {
+      action = 'Created Failsafe';
+      const fsName = getString('name') || 'Failsafe';
+      summary = `Created failsafe "${fsName}".`;
+      break;
+    }
+    case 'FAILSAFE_UPDATED': {
+      action = 'Updated Failsafe';
+      const fsName = getString('name') || 'Failsafe';
+      summary = rawMsg || `Updated failsafe "${fsName}".`;
+      break;
+    }
+    case 'FAILSAFE_TOGGLED': {
+      const fsName = getString('name') || 'Failsafe';
+      const en = details.enabled;
+      action = en ? 'Enabled Failsafe' : 'Paused Failsafe';
+      summary = `${en ? 'Enabled' : 'Paused'} failsafe "${fsName}".`;
+      break;
+    }
+    case 'FAILSAFE_DELETED': {
+      action = 'Deleted Failsafe';
+      const fsName = getString('name') || 'Failsafe';
+      summary = `Deleted failsafe "${fsName}".`;
+      break;
+    }
+    case 'FAILSAFE_TRIGGERED': {
+      action = 'Failsafe Triggered';
+      const fsName = getString('name') || 'Failsafe';
+      const src = getString('source') || 'MANUAL';
+      const notified = getString('notified');
+      summary = `"${fsName}" countdown started (${src})${notified ? ` · notified ${notified}` : ''}.`;
+      break;
+    }
+    case 'FAILSAFE_CANCELLED': {
+      action = 'Failsafe Cancelled';
+      const fsName = getString('name') || 'Failsafe';
+      const by = getString('cancelledBy') || log.username || 'operator';
+      const rem = details.remainingSec !== undefined ? ` with ${details.remainingSec}s left` : '';
+      const clr = getString('allClearSent');
+      summary = `Cancelled "${fsName}" by ${by}${rem}${clr ? ` · all-clear ${clr}` : ''}.`;
+      break;
+    }
+    case 'FAILSAFE_SKIPPED': {
+      action = 'Failsafe Skipped';
+      const fsName = getString('name') || 'Failsafe';
+      summary = `"${fsName}" skipped: ${getString('reason') || 'condition not met'}.`;
+      break;
+    }
+    case 'FAILSAFE_AUTO_SKIPPED': {
+      action = 'Failsafe Auto-Skipped';
+      const fsName = getString('name') || 'Failsafe';
+      summary = `"${fsName}" auto-skipped at timeout: ${getString('reason') || 'condition cleared'}.`;
+      break;
+    }
+    case 'FAILSAFE_EXECUTED': {
+      action = 'Failsafe Executed';
+      const fsName = getString('name') || 'Failsafe';
+      const exec = getString('executed');
+      summary = `"${fsName}" timer expired — executed ${exec || 'requests'}.`;
+      break;
+    }
+
     // ⚙️ AUDIT SYSTEM
     case 'RETENTION_CONFIG_UPDATED':
       action = 'Updated Retention';

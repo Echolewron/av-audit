@@ -113,6 +113,10 @@ const socketClient = {
     this.socket.on('sermon:progress', (data) => {
       window.dispatchEvent(new CustomEvent('socket_sermon_progress', { detail: data }));
     });
+
+    this.socket.on('failsafes_updated', (data) => {
+      window.dispatchEvent(new CustomEvent('socket_failsafes_updated', { detail: data }));
+    });
   },
 
   joinChecklist(checklistId) {

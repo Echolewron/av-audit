@@ -26,6 +26,7 @@ const CATEGORY_DEFINITIONS = [
   { code: 'AUTOMATION', label: 'Automation', iconSvg: HEROICONS.bolt },
   { code: 'DASHBOARD', label: 'Dashboards', iconSvg: HEROICONS.dashboard },
   { code: 'SERMON_SENDER', label: 'Sermon Sender', iconSvg: HEROICONS.mic },
+  { code: 'FAILSAFE', label: 'Failsafes', iconSvg: HEROICONS.shield },
   { code: 'AUDIT', label: 'Audit System', iconSvg: HEROICONS.cog }
 ];
 
