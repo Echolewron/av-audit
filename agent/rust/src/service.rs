@@ -606,6 +606,7 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
     let cancel_ev = create_cancel_event();
     let mut ui_proc: Option<(u32, isize)> = None;
     let mut shutdown_deadline: Option<Instant> = None;
+    let mut shutdown_fired = false;
     let mut last_hb = Instant::now() - Duration::from_secs(10);
 
     while !SERVICE_STOPPING.load(Ordering::SeqCst) {
@@ -628,6 +629,7 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
             if Instant::now() >= deadline {
                 config::log_line("service", "Countdown expired — executing graceful OS shutdown");
                 shutdown_deadline = None;
+                shutdown_fired = true;
                 notify_server_shutting_down();
                 execute_graceful_shutdown();
             }
@@ -671,18 +673,33 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
                                     if cmd.kind == "shutdown" {
                                         let secs = cmd.countdown_seconds.unwrap_or(60).max(5) as u64;
                                         shutdown_deadline = Some(Instant::now() + Duration::from_secs(secs));
+                                        shutdown_fired = false;
                                         if let Some(ev) = cancel_ev {
                                             let _ = ResetEvent(ev);
                                         }
                                         config::log_line("service", &format!("Shutdown scheduled in {}s", secs));
                                     } else if cmd.kind == "cancel_shutdown" {
                                         shutdown_deadline = None;
+                                        shutdown_fired = false;
                                         config::log_line("service", "Shutdown canceled by server");
                                     }
                                 }
-                                if !hb.shutdown_active && shutdown_deadline.is_some() {
-                                    shutdown_deadline = None;
-                                    config::log_line("service", "Server reported no active shutdown; aborting");
+                                // Level-triggered fallback: even if a command heartbeat was missed,
+                                // sync the shutdown deadline directly from shutdown_active.
+                                if hb.shutdown_active && shutdown_deadline.is_none() && !shutdown_fired && hb.shutdown_remaining_seconds > 0 {
+                                    let secs = hb.shutdown_remaining_seconds.max(1) as u64;
+                                    shutdown_deadline = Some(Instant::now() + Duration::from_secs(secs));
+                                    if let Some(ev) = cancel_ev {
+                                        let _ = ResetEvent(ev);
+                                    }
+                                    config::log_line("service", &format!("Synced active shutdown from heartbeat ({}s left)", secs));
+                                }
+                                if !hb.shutdown_active {
+                                    if shutdown_deadline.is_some() {
+                                        shutdown_deadline = None;
+                                        config::log_line("service", "Server reported no active shutdown; aborting");
+                                    }
+                                    shutdown_fired = false;
                                 }
                             }
                         }

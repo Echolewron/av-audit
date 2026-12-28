@@ -833,7 +833,11 @@ class ComputerService {
       });
     }
 
-    const commands = shouldUpdateDesktop || rt.pendingCommands.length > 0
+    // IMPORTANT: Only drain pendingCommands for the privileged SYSTEM service!
+    // The user-session --ui helper syncs its popup from shutdownActive/shutdownRemainingSeconds
+    // and cannot execute OS shutdown itself — letting --ui drain the queue stole shutdown
+    // commands from --service roughly half the time!
+    const commands = incomingRole === 'system' && rt.pendingCommands.length > 0
       ? rt.pendingCommands.splice(0, rt.pendingCommands.length)
       : [];
 
