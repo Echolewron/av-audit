@@ -327,6 +327,23 @@ function humanizeAuditLog(log, dbState = null) {
       action = 'Rotated API Token';
       summary = `Regenerated HTTP API token for "${getString('name') || 'Computer'}".`;
       break;
+    case 'COMPUTER_IDLE_SHUTDOWN_TRIGGERED': {
+      const count = Number(getString('count') || 0);
+      const names = getString('names');
+      action = 'Shut Down Idle PCs';
+      summary = count > 0
+        ? `Sent 1-minute shutdown warning to ${count} idle/signed-out computer${count === 1 ? '' : 's'}${names ? ` (${names})` : ''} (${getString('source') || 'UI'}).`
+        : `Triggered idle shutdown (${getString('source') || 'UI'}); no idle or signed-out computers matched.`;
+      break;
+    }
+    case 'COMPUTER_IDLE_HTTP_UPDATED':
+      action = 'Updated Idle HTTP API';
+      summary = `${details.enabled ? 'Enabled' : 'Disabled'} HTTP trigger for shutting down idle computers.`;
+      break;
+    case 'COMPUTER_IDLE_TOKEN_REGENERATED':
+      action = 'Rotated Idle API Token';
+      summary = 'Regenerated HTTP API token for shutting down idle computers.';
+      break;
 
     // ⚙️ AUDIT SYSTEM
     case 'RETENTION_CONFIG_UPDATED':

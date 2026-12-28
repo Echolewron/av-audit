@@ -607,7 +607,92 @@ class ComputerService {
     return this.serialize(pc, false);
   }
 
-  requestShutdown(id, { actingUser = null, source = 'UI', ipAddress = '' } = {}) {
+  isSafeIdleForShutdown(pcOrDto) {
+    const dto = pcOrDto && pcOrDto.displayState !== undefined
+      ? pcOrDto
+      : this.serialize(pcOrDto, false);
+    return dto.status === 'online'
+      && !dto.protected
+      && (dto.displayState === 'idle' || dto.displayState === 'login');
+  }
+
+  getIdleHttpControl(includeSecrets = false) {
+    const settings = db.settings.get() || {};
+    let cfg = settings.computers_idle_http;
+    if (!cfg || typeof cfg !== 'object' || !cfg.token) {
+      cfg = {
+        enabled: Boolean(cfg && cfg.enabled),
+        token: generateToken()
+      };
+      db.settings.set('computers_idle_http', cfg);
+    }
+    return includeSecrets
+      ? { enabled: Boolean(cfg.enabled), token: cfg.token }
+      : { enabled: Boolean(cfg.enabled) };
+  }
+
+  updateIdleHttpControl(data = {}, actingUser = null, ipAddress = '') {
+    const current = this.getIdleHttpControl(true);
+    const updated = {
+      enabled: data.enabled !== undefined ? Boolean(data.enabled) : current.enabled,
+      token: current.token
+    };
+    db.settings.set('computers_idle_http', updated);
+
+    if (actingUser) {
+      db.audit.log({
+        userId: actingUser.id,
+        username: actingUser.username,
+        actionType: 'SETTINGS',
+        actionName: 'COMPUTER_IDLE_HTTP_UPDATED',
+        details: { enabled: updated.enabled },
+        ipAddress
+      });
+    }
+
+    return updated;
+  }
+
+  regenerateIdleHttpToken(actingUser = null, ipAddress = '') {
+    const current = this.getIdleHttpControl(true);
+    const updated = {
+      enabled: current.enabled,
+      token: generateToken()
+    };
+    db.settings.set('computers_idle_http', updated);
+
+    if (actingUser) {
+      db.audit.log({
+        userId: actingUser.id,
+        username: actingUser.username,
+        actionType: 'SETTINGS',
+        actionName: 'COMPUTER_IDLE_TOKEN_REGENERATED',
+        details: {},
+        ipAddress
+      });
+    }
+
+    return updated;
+  }
+
+  verifyIdleExternalToken(rawToken) {
+    const cfg = this.getIdleHttpControl(true);
+    const token = String(rawToken || '').trim();
+    const expected = String(cfg.token || '');
+    if (!token || !expected || token.length !== expected.length) {
+      return { ok: false, status: 401, error: 'INVALID_TOKEN', message: 'Invalid or missing API token.' };
+    }
+    const valid = crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+    if (!valid) {
+      return { ok: false, status: 401, error: 'INVALID_TOKEN', message: 'Invalid or missing API token.' };
+    }
+    if (!cfg.enabled) {
+      return { ok: false, status: 403, error: 'HTTP_CONTROL_DISABLED', message: 'HTTP trigger for shutting down idle computers is disabled.' };
+    }
+    return { ok: true };
+  }
+
+  requestShutdown(id, { actingUser = null, source = 'UI', ipAddress = '', _skipBroadcast = false } = {}) {
     const pc = db.computers.findById(id);
     if (!pc) throw makeError('COMPUTER_NOT_FOUND', 'Computer not found.', 404);
 
@@ -659,8 +744,62 @@ class ComputerService {
       ipAddress
     });
 
-    this.broadcastUpdate();
+    if (!_skipBroadcast) this.broadcastUpdate();
     return this.serialize(pc, false);
+  }
+
+  requestShutdownIdle({ actingUser = null, source = 'UI', ipAddress = '' } = {}) {
+    const all = db.computers.findAll();
+    const triggered = [];
+    const skipped = [];
+
+    for (const pc of all) {
+      const dto = this.serialize(pc, false);
+      if (dto.status !== 'online') {
+        skipped.push({ id: dto.id, name: dto.name, reason: dto.status });
+        continue;
+      }
+      if (dto.protected) {
+        skipped.push({ id: dto.id, name: dto.name, reason: 'protected' });
+        continue;
+      }
+      if (!this.isSafeIdleForShutdown(dto)) {
+        skipped.push({ id: dto.id, name: dto.name, reason: dto.displayState });
+        continue;
+      }
+      const updated = this.requestShutdown(pc.id, {
+        actingUser,
+        source,
+        ipAddress,
+        _skipBroadcast: true
+      });
+      triggered.push({ id: updated.id, name: updated.name, displayState: dto.displayState });
+    }
+
+    const actorLabel = actingUser ? actingUser.username : 'HTTP API';
+    db.audit.log({
+      userId: actingUser ? actingUser.id : null,
+      username: actorLabel,
+      actionType: 'SETTINGS',
+      actionName: 'COMPUTER_IDLE_SHUTDOWN_TRIGGERED',
+      details: {
+        source,
+        count: triggered.length,
+        names: triggered.map(t => t.name).join(', ')
+      },
+      ipAddress
+    });
+
+    if (triggered.length > 0) {
+      this.broadcastUpdate();
+    }
+
+    return {
+      triggeredCount: triggered.length,
+      triggered,
+      skippedCount: skipped.length,
+      skipped
+    };
   }
 
   cancelShutdown(id, { actingUser = null, source = 'UI', label = null, ipAddress = '' } = {}) {

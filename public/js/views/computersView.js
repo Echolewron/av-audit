@@ -2,10 +2,12 @@
 const computersView = {
   computers: [],
   canManage: false,
+  idleHttpControl: null,
   livePreview: true,
   _tickTimer: null,
   _watchTimer: null,
   _modalEl: null,
+  _mobileMq: null,
 
   init() {
     window.addEventListener('socket_computers_updated', () => {
@@ -23,6 +25,20 @@ const computersView = {
         this._patchPreviewImage(id, dataUrl, updatedAt);
       }
     });
+
+    if (window.matchMedia) {
+      this._mobileMq = window.matchMedia('(max-width: 1020px)');
+      const onBreakChange = () => {
+        if (window.app && app.currentView === 'computers') {
+          this.render();
+        }
+      };
+      if (this._mobileMq.addEventListener) {
+        this._mobileMq.addEventListener('change', onBreakChange);
+      } else if (this._mobileMq.addListener) {
+        this._mobileMq.addListener(onBreakChange);
+      }
+    }
   },
 
   startTimers() {
@@ -87,6 +103,7 @@ const computersView = {
       const res = await api.computers.getAll(this.livePreview);
       this.computers = Array.isArray(res.computers) ? res.computers : [];
       this.canManage = Boolean(res.canManage);
+      this.idleHttpControl = res.idleHttpControl || null;
       this.updateBadge(res.pendingCount || 0);
       this.render();
       this.startTimers();
@@ -289,12 +306,109 @@ const computersView = {
     if (needsReload) this.loadComputers(false);
   },
 
+  _getIdleComputers() {
+    return this.computers.filter(pc =>
+      pc.status === 'online'
+      && !pc.protected
+      && (pc.displayState === 'idle' || pc.displayState === 'login')
+    );
+  },
+
+  _estimateCardHeight(pc) {
+    let h = 400;
+    if ((pc.status === 'shutting_down' && pc.shutdown) || (pc.status === 'starting' && pc.starting)) {
+      h += 86;
+    }
+    const nameLen = String(pc.name || '').length;
+    if (nameLen > 24) h += 24;
+    const subLen = String(this._getSubtitle(pc) || '').length;
+    if (subLen > 42) h += 22;
+    if (subLen > 84) h += 22;
+    return h;
+  },
+
+  _renderCardHtml(pc) {
+    const [badgeClass, badgeLabel] = this._getBadgeInfo(pc);
+    const showUpdated = ['active', 'idle', 'shutting_down'].includes(pc.displayState) && pc.preview;
+
+    let barHtml = '';
+    if (pc.status === 'shutting_down' && pc.shutdown) {
+      const rem = Math.max(0, Math.ceil((pc.shutdown.expiresAt - Date.now()) / 1000));
+      barHtml = `
+        <div class="pc-countdown">
+          <div class="pc-countdown-row">
+            <span>1-min warning on screen</span>
+            <span class="pc-countdown-num" data-sd-timer="${this._escape(pc.id)}">${this._fmtTime(rem)}</span>
+          </div>
+          <div class="pc-track"><div class="pc-fill" data-sd-fill="${this._escape(pc.id)}" style="width:${Math.min(100, (rem / 60) * 100)}%"></div></div>
+        </div>`;
+    } else if (pc.status === 'starting' && pc.starting) {
+      const elapsed = Math.max(0, Math.floor((Date.now() - pc.starting.startedAt) / 1000));
+      barHtml = `
+        <div class="pc-countdown starting">
+          <div class="pc-countdown-row">
+            <span>Power cycle sent — booting</span>
+            <span class="pc-countdown-num" data-st-timer="${this._escape(pc.id)}">${elapsed}s</span>
+          </div>
+          <div class="pc-track"><div class="pc-fill" data-st-fill="${this._escape(pc.id)}" style="width:${Math.min(100, (elapsed / 60) * 100)}%"></div></div>
+        </div>`;
+    }
+
+    let actionBtn = '';
+    if (pc.status === 'offline') {
+      actionBtn = `<button class="pc-btn pc-btn-primary pc-grow" onclick="computersView.powerOn('${this._escape(pc.id)}')">Turn On</button>`;
+    } else if (pc.status === 'powering_off') {
+      actionBtn = `<button class="pc-btn pc-btn-secondary pc-grow" disabled>Powering Off…</button>`;
+    } else if (pc.status === 'shutting_down') {
+      actionBtn = `<button class="pc-btn pc-btn-warning pc-grow" onclick="computersView.cancelShutdown('${this._escape(pc.id)}')">Cancel Shutdown</button>`;
+    } else if (pc.status === 'starting') {
+      actionBtn = `<button class="pc-btn pc-btn-secondary pc-grow" disabled>Starting Up…</button>`;
+    } else if (pc.protected) {
+      actionBtn = `<button class="pc-btn pc-btn-secondary pc-grow" disabled title="Protected from remote shutdown">Protected</button>`;
+    } else {
+      actionBtn = `<button class="pc-btn pc-btn-shutdown pc-grow" onclick="computersView.confirmShutdown('${this._escape(pc.id)}')">Shut Down</button>`;
+    }
+
+    const gearBtn = this.canManage
+      ? `<button class="pc-btn pc-btn-icon" title="Settings" onclick="computersView.openManageModal('${this._escape(pc.id)}')">
+           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+         </button>`
+      : '';
+
+    return `
+      <article class="pc-card state-${this._escape(pc.status)}">
+        <div class="pc-screen" data-screen-id="${this._escape(pc.id)}" onclick="computersView.openPreviewModal('${this._escape(pc.id)}')">
+          ${this._renderScreenHtml(pc)}
+          <span class="pc-corner-badge ${badgeClass}"><span class="pc-badge-dot"></span>${badgeLabel}</span>
+          ${pc.protected ? `<span class="pc-protect-badge">Protected</span>` : ''}
+          ${showUpdated ? `<span class="pc-updated-chip">${this.livePreview ? this._fmtAge(pc.preview.updatedAt) : 'Paused'}</span>` : ''}
+        </div>
+        ${barHtml}
+        <div class="pc-card-info">
+          <div class="pc-card-head">
+            <div>
+              <div class="pc-name">${this._escape(pc.name)}</div>
+              <div class="pc-status-line">${this._escape(this._getSubtitle(pc))}</div>
+            </div>
+            ${gearBtn}
+          </div>
+          <div class="pc-card-actions">${actionBtn}</div>
+        </div>
+      </article>`;
+  },
+
   render() {
     const container = document.getElementById('view-computers');
     if (!container) return;
 
-    const cardsHtml = this.computers.length === 0
-      ? `
+    const idleComputers = this._getIdleComputers();
+    const idleCount = idleComputers.length;
+    const isEmpty = this.computers.length === 0;
+    const isMobile = this._mobileMq ? this._mobileMq.matches : window.innerWidth <= 1020;
+
+    let gridInnerHtml = '';
+    if (isEmpty) {
+      gridInnerHtml = `
         <div class="pc-empty">
           <h3>No computers added yet</h3>
           <p>Add a computer, pair the Windows 11 agent, and enter its Tasmota plug IP to enable remote power control and live previews.</p>
@@ -302,76 +416,21 @@ const computersView = {
             <a class="pc-btn pc-btn-secondary" href="/api/computers/agent/download">Download Agent</a>
             ${this.canManage ? `<button class="pc-btn pc-btn-primary" onclick="computersView.openManageModal(null)">+ Add Computer</button>` : ''}
           </div>
-        </div>`
-      : this.computers.map(pc => {
-          const [badgeClass, badgeLabel] = this._getBadgeInfo(pc);
-          const showUpdated = ['active', 'idle', 'shutting_down'].includes(pc.displayState) && pc.preview;
-
-          let barHtml = '';
-          if (pc.status === 'shutting_down' && pc.shutdown) {
-            const rem = Math.max(0, Math.ceil((pc.shutdown.expiresAt - Date.now()) / 1000));
-            barHtml = `
-              <div class="pc-countdown">
-                <div class="pc-countdown-row">
-                  <span>1-min warning on screen</span>
-                  <span class="pc-countdown-num" data-sd-timer="${this._escape(pc.id)}">${this._fmtTime(rem)}</span>
-                </div>
-                <div class="pc-track"><div class="pc-fill" data-sd-fill="${this._escape(pc.id)}" style="width:${Math.min(100, (rem / 60) * 100)}%"></div></div>
-              </div>`;
-          } else if (pc.status === 'starting' && pc.starting) {
-            const elapsed = Math.max(0, Math.floor((Date.now() - pc.starting.startedAt) / 1000));
-            barHtml = `
-              <div class="pc-countdown starting">
-                <div class="pc-countdown-row">
-                  <span>Power cycle sent — booting</span>
-                  <span class="pc-countdown-num" data-st-timer="${this._escape(pc.id)}">${elapsed}s</span>
-                </div>
-                <div class="pc-track"><div class="pc-fill" data-st-fill="${this._escape(pc.id)}" style="width:${Math.min(100, (elapsed / 60) * 100)}%"></div></div>
-              </div>`;
-          }
-
-          let actionBtn = '';
-          if (pc.status === 'offline') {
-            actionBtn = `<button class="pc-btn pc-btn-primary pc-grow" onclick="computersView.powerOn('${this._escape(pc.id)}')">Turn On</button>`;
-          } else if (pc.status === 'powering_off') {
-            actionBtn = `<button class="pc-btn pc-btn-secondary pc-grow" disabled>Powering Off…</button>`;
-          } else if (pc.status === 'shutting_down') {
-            actionBtn = `<button class="pc-btn pc-btn-warning pc-grow" onclick="computersView.cancelShutdown('${this._escape(pc.id)}')">Cancel Shutdown</button>`;
-          } else if (pc.status === 'starting') {
-            actionBtn = `<button class="pc-btn pc-btn-secondary pc-grow" disabled>Starting Up…</button>`;
-          } else if (pc.protected) {
-            actionBtn = `<button class="pc-btn pc-btn-secondary pc-grow" disabled title="Protected from remote shutdown">Protected</button>`;
-          } else {
-            actionBtn = `<button class="pc-btn pc-btn-shutdown pc-grow" onclick="computersView.confirmShutdown('${this._escape(pc.id)}')">Shut Down</button>`;
-          }
-
-          const gearBtn = this.canManage
-            ? `<button class="pc-btn pc-btn-icon" title="Settings" onclick="computersView.openManageModal('${this._escape(pc.id)}')">
-                 <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-               </button>`
-            : '';
-
-          return `
-            <article class="pc-card state-${this._escape(pc.status)}">
-              <div class="pc-screen" data-screen-id="${this._escape(pc.id)}" onclick="computersView.openPreviewModal('${this._escape(pc.id)}')">
-                ${this._renderScreenHtml(pc)}
-                <span class="pc-corner-badge ${badgeClass}"><span class="pc-badge-dot"></span>${badgeLabel}</span>
-                ${pc.protected ? `<span class="pc-protect-badge">Protected</span>` : ''}
-                ${showUpdated ? `<span class="pc-updated-chip">${this.livePreview ? this._fmtAge(pc.preview.updatedAt) : 'Paused'}</span>` : ''}
-              </div>
-              ${barHtml}
-              <div class="pc-card-info">
-                <div class="pc-card-head">
-                  <div>
-                    <div class="pc-name">${this._escape(pc.name)}</div>
-                    <div class="pc-status-line">${this._escape(this._getSubtitle(pc))}</div>
-                  </div>
-                  ${gearBtn}
-                </div>
-                <div class="pc-card-actions">${actionBtn}</div>
-              </div>
-            </article>`;
-        }).join('');
+        </div>`;
+    } else if (isMobile) {
+      gridInnerHtml = `<div class="pc-col">${this.computers.map(pc => this._renderCardHtml(pc)).join('')}</div>`;
+    } else {
+      const cols = [[], []];
+      const heights = [0, 0];
+      for (const pc of this.computers) {
+        const target = heights[0] <= heights[1] ? 0 : 1;
+        cols[target].push(this._renderCardHtml(pc));
+        heights[target] += this._estimateCardHeight(pc);
+      }
+      gridInnerHtml = `
+        <div class="pc-col">${cols[0].join('')}</div>
+        <div class="pc-col">${cols[1].join('')}</div>`;
+    }
 
     container.innerHTML = `
       <div class="pc-page-inner">
@@ -386,6 +445,11 @@ const computersView = {
               <span class="pc-live-dot ${this.livePreview ? '' : 'paused'}"></span>
               <span>${this.livePreview ? 'Preview: ON (5s)' : 'Preview: Paused'}</span>
             </button>
+            <button class="pc-btn pc-btn-idle-off" id="btn-shutdown-idle-computers" onclick="computersView.openShutdownIdleModal()" ${!this.canManage && idleCount === 0 ? 'disabled' : ''} title="Shut down all idle or not logged in computers">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
+              <span>Shut Down Idle</span>
+              ${idleCount > 0 ? `<span class="pc-count-pill">${idleCount}</span>` : ''}
+            </button>
             ${this.canManage ? `
               <button class="pc-btn pc-btn-primary" id="btn-add-computer" onclick="computersView.openManageModal(null)">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
@@ -393,7 +457,7 @@ const computersView = {
               </button>` : ''}
           </div>
         </header>
-        <section class="pc-grid">${cardsHtml}</section>
+        <section class="pc-grid ${isEmpty ? 'is-empty' : ''}">${gridInnerHtml}</section>
       </div>`;
   },
 
@@ -410,6 +474,154 @@ const computersView = {
       await this.loadComputers(false);
     } catch (err) {
       helpers.showToast(err.message || 'Failed to turn on computer.', 'error');
+    }
+  },
+
+  async openShutdownIdleModal() {
+    if (this.canManage && !this.idleHttpControl) {
+      try {
+        const res = await api.computers.getIdleHttpControl();
+        this.idleHttpControl = res.idleHttpControl || null;
+      } catch (_) {}
+    }
+
+    const targets = this._getIdleComputers();
+    const skippedOnline = this.computers.filter(pc =>
+      pc.status === 'online'
+      && (pc.protected || (pc.displayState !== 'idle' && pc.displayState !== 'login'))
+    );
+    const origin = window.location.origin;
+    const token = this.idleHttpControl?.token || '';
+    const httpEnabled = Boolean(this.idleHttpControl?.enabled);
+    const triggerUrl = token ? `${origin}/api/computer/idle/off?token=${token}` : '';
+
+    const listHtml = targets.length === 0
+      ? `<div class="pc-idle-empty">No idle or signed-out computers to shut down right now.</div>`
+      : `
+        <p>A <strong>1-minute cancelable warning</strong> will pop up on each screen below so anyone using it can cancel:</p>
+        <div class="pc-idle-list">
+          ${targets.map(pc => {
+            const stateLabel = pc.displayState === 'login'
+              ? 'Not Logged In'
+              : (this._fmtIdle(pc.idleSeconds) || 'Idle');
+            return `
+              <div class="pc-idle-item">
+                <span class="pc-idle-item-name">${this._escape(pc.name)}</span>
+                <span class="pc-idle-item-state">${this._escape(stateLabel)}</span>
+              </div>`;
+          }).join('')}
+        </div>`;
+
+    const skippedHtml = skippedOnline.length > 0
+      ? `<p style="color:var(--text-muted);font-size:0.84rem;margin:0;">Skipping ${skippedOnline.length} online computer${skippedOnline.length === 1 ? '' : 's'} (Active, Locked, or Protected).</p>`
+      : '';
+
+    const apiBlock = this.canManage && token ? `
+      <details class="pc-details" id="pc-idle-http-details">
+        <summary>Remote HTTP API Trigger</summary>
+        <label class="pc-check-row" style="margin-bottom:0.65rem;">
+          <input type="checkbox" id="pc-idle-api-enabled" ${httpEnabled ? 'checked' : ''} />
+          <span>
+            <strong style="display:block;font-size:0.9rem;">Enable Token-Authenticated HTTP Trigger</strong>
+            <span style="font-size:0.82rem;color:var(--text-muted);">Sends a 1-min warning to all unlocked Idle or Not Logged In computers. Supports GET or POST.</span>
+          </span>
+        </label>
+        <div class="pc-api-row">
+          <span class="pc-api-label">idle off</span>
+          <input class="pc-api-url" id="pc-idle-api-url" readonly value="${this._escape(triggerUrl)}" />
+          <button class="pc-btn pc-btn-secondary" type="button" id="pc-idle-api-copy" style="height:34px;padding:0 10px;font-size:0.8rem;">Copy</button>
+        </div>
+        <div style="margin-top:0.75rem;display:flex;justify-content:flex-end;">
+          <button class="pc-btn pc-btn-secondary" type="button" style="height:36px;font-size:0.84rem;" id="pc-idle-regen-token">Regenerate Token</button>
+        </div>
+      </details>` : '';
+
+    this._showModal(`
+      <div class="pc-modal">
+        <div class="pc-modal-head">
+          <div class="pc-modal-title">Shut down idle computers?</div>
+          <button class="pc-btn pc-btn-icon" onclick="computersView.closeModal()" aria-label="Close">✕</button>
+        </div>
+        <div class="pc-modal-body">
+          ${listHtml}
+          ${skippedHtml}
+          ${apiBlock}
+        </div>
+        <div class="pc-modal-foot">
+          <div class="pc-modal-foot-right">
+            <button class="pc-btn pc-btn-secondary" onclick="computersView.closeModal()">Cancel</button>
+            <button class="pc-btn pc-btn-warning" id="pc-idle-confirm-btn" ${targets.length === 0 ? 'disabled' : ''}>
+              ${targets.length > 0 ? `Send 1-Min Warning (${targets.length})` : 'Send 1-Min Warning'}
+            </button>
+          </div>
+        </div>
+      </div>`);
+
+    const confirmBtn = document.getElementById('pc-idle-confirm-btn');
+    if (confirmBtn && targets.length > 0) {
+      confirmBtn.onclick = async () => {
+        confirmBtn.disabled = true;
+        try {
+          const res = await api.computers.shutdownIdle();
+          this.closeModal();
+          const n = res.triggeredCount || 0;
+          if (n > 0) {
+            helpers.showToast(`1-minute shutdown warning sent to ${n} idle computer${n === 1 ? '' : 's'}.`, 'warning');
+          } else {
+            helpers.showToast('No idle or signed-out computers matched.', 'info');
+          }
+          await this.loadComputers(false);
+        } catch (err) {
+          confirmBtn.disabled = false;
+          helpers.showToast(err.message || 'Failed to shut down idle computers.', 'error');
+        }
+      };
+    }
+
+    const enabledToggle = document.getElementById('pc-idle-api-enabled');
+    if (enabledToggle) {
+      enabledToggle.onchange = async () => {
+        const nextEnabled = enabledToggle.checked;
+        enabledToggle.disabled = true;
+        try {
+          const res = await api.computers.updateIdleHttpControl({ enabled: nextEnabled });
+          this.idleHttpControl = res.idleHttpControl;
+          helpers.showToast(`Idle HTTP trigger ${nextEnabled ? 'enabled' : 'disabled'}.`, 'success');
+        } catch (err) {
+          enabledToggle.checked = !nextEnabled;
+          helpers.showToast(err.message || 'Failed to update HTTP trigger setting.', 'error');
+        } finally {
+          enabledToggle.disabled = false;
+        }
+      };
+    }
+
+    const copyBtn = document.getElementById('pc-idle-api-copy');
+    if (copyBtn) {
+      copyBtn.onclick = () => {
+        const urlInput = document.getElementById('pc-idle-api-url');
+        if (urlInput && urlInput.value) this.copyText(urlInput.value);
+      };
+    }
+
+    const regenBtn = document.getElementById('pc-idle-regen-token');
+    if (regenBtn) {
+      regenBtn.onclick = async () => {
+        regenBtn.disabled = true;
+        try {
+          const res = await api.computers.regenerateIdleHttpToken();
+          this.idleHttpControl = res.idleHttpControl;
+          const urlInput = document.getElementById('pc-idle-api-url');
+          if (urlInput && this.idleHttpControl?.token) {
+            urlInput.value = `${origin}/api/computer/idle/off?token=${this.idleHttpControl.token}`;
+          }
+          helpers.showToast('Idle shutdown API token regenerated.', 'success');
+        } catch (err) {
+          helpers.showToast(err.message || 'Failed to regenerate token.', 'error');
+        } finally {
+          regenBtn.disabled = false;
+        }
+      };
     }
   },
 

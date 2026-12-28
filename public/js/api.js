@@ -195,6 +195,10 @@ const api = {
     regenerateToken: (id) => api.request(`/api/computers/${encodeURIComponent(id)}/regenerate-token`, { method: 'POST' }),
     powerOn: (id) => api.request(`/api/computers/${encodeURIComponent(id)}/on`, { method: 'POST' }),
     shutdown: (id) => api.request(`/api/computers/${encodeURIComponent(id)}/off`, { method: 'POST' }),
+    shutdownIdle: () => api.request('/api/computers/off-idle', { method: 'POST' }),
+    getIdleHttpControl: () => api.request('/api/computers/idle-http'),
+    updateIdleHttpControl: (data) => api.request('/api/computers/idle-http', { method: 'PUT', body: data }),
+    regenerateIdleHttpToken: () => api.request('/api/computers/idle-http/regenerate-token', { method: 'POST' }),
     cancel: (id) => api.request(`/api/computers/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
   }
 };

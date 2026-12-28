@@ -150,10 +150,50 @@ router.get('/', requirePermission('computers', 'access_nav'), (req, res) => {
       success: true,
       computers,
       pendingCount: computers.filter(c => c.status === 'shutting_down').length,
-      canManage
+      canManage,
+      ...(canManage ? { idleHttpControl: computerService.getIdleHttpControl(true) } : {})
     });
   } catch (err) {
     sendError(res, err, 'FETCH_COMPUTERS_FAILED');
+  }
+});
+
+router.get('/idle-http', requirePermission('computers', 'manage'), (req, res) => {
+  try {
+    res.json({ success: true, idleHttpControl: computerService.getIdleHttpControl(true) });
+  } catch (err) {
+    sendError(res, err, 'FETCH_IDLE_HTTP_FAILED');
+  }
+});
+
+router.put('/idle-http', requirePermission('computers', 'manage'), (req, res) => {
+  try {
+    const idleHttpControl = computerService.updateIdleHttpControl(req.body || {}, req.user, getClientIp(req));
+    res.json({ success: true, idleHttpControl });
+  } catch (err) {
+    sendError(res, err, 'UPDATE_IDLE_HTTP_FAILED');
+  }
+});
+
+router.post('/idle-http/regenerate-token', requirePermission('computers', 'manage'), (req, res) => {
+  try {
+    const idleHttpControl = computerService.regenerateIdleHttpToken(req.user, getClientIp(req));
+    res.json({ success: true, idleHttpControl });
+  } catch (err) {
+    sendError(res, err, 'REGEN_IDLE_TOKEN_FAILED');
+  }
+});
+
+router.post('/off-idle', requirePermission('computers', 'access_nav'), (req, res) => {
+  try {
+    const result = computerService.requestShutdownIdle({
+      actingUser: req.user,
+      source: 'UI',
+      ipAddress: getClientIp(req)
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    sendError(res, err, 'SHUTDOWN_IDLE_FAILED');
   }
 });
 
@@ -281,6 +321,26 @@ function verifyExternal(req, res) {
   }
   return check.computer;
 }
+
+function handleExternalIdleOff(req, res) {
+  const check = computerService.verifyIdleExternalToken(extractExternalToken(req));
+  if (!check.ok) {
+    return res.status(check.status).json({ success: false, error: check.error, message: check.message });
+  }
+  try {
+    const result = computerService.requestShutdownIdle({
+      actingUser: null,
+      source: 'HTTP_API',
+      ipAddress: getClientIp(req)
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    sendError(res, err, 'SHUTDOWN_IDLE_FAILED');
+  }
+}
+
+externalRouter.post('/idle/off', handleExternalIdleOff);
+externalRouter.get('/idle/off', handleExternalIdleOff);
 
 externalRouter.get('/:id/status', (req, res) => {
   const pc = verifyExternal(req, res);
