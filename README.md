@@ -183,7 +183,7 @@ On a brand-new install, sign in with the default administrator account (`admin` 
 
 ## Setup & Reference
 
-Everything technical is neatly tucked below so day-to-day users can skip right past it.
+All technical stuff are here:
 
 <details>
 <summary><b>🖥️ Setting Up the Windows Booth PC Agent</b></summary>

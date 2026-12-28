@@ -1,0 +1,1622 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Failsafes — Simple &amp; Large Demo | AV Audit</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================================================
+       AV AUDIT TOKENS — Flat Minimal, Calm, Large, Zero Bloat
+       ========================================================================== */
+    :root {
+      color-scheme: dark;
+      --bg-base: #090d12;
+      --bg-surface: #0d1117;
+      --bg-card: #131922;
+      --bg-card-hover: #18202c;
+      --bg-active-row: #1b222c;
+
+      --border-subtle: #1f2630;
+      --border-muted: #2c3542;
+
+      --accent-primary: #18edb3;
+      --accent-primary-hover: #12cf9b;
+      --accent-primary-rgb: 24, 237, 179;
+      --accent-primary-text: #051410;
+
+      --text-primary: #f0f6fc;
+      --text-secondary: #c2cbd6;
+      --text-muted: #7d8896;
+
+      --status-success: #18edb3;
+      --status-warning: #e0a526;
+      --status-danger: #f85149;
+      --status-danger-bg: rgba(248, 81, 73, 0.12);
+      --status-warning-bg: rgba(224, 165, 38, 0.12);
+      --status-success-bg: rgba(24, 237, 179, 0.1);
+      --status-info: #58a6ff;
+
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', Consolas, monospace;
+
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --radius-full: 9999px;
+      --nav-failsafe-icon: #f87171;
+    }
+
+    [data-theme="white"] {
+      color-scheme: light;
+      --bg-base: #f6f8fa;
+      --bg-surface: #ffffff;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f8fafc;
+      --bg-active-row: #eef2f6;
+
+      --border-subtle: #e2e8f0;
+      --border-muted: #cbd5e1;
+
+      --accent-primary: #28AFF3;
+      --accent-primary-hover: #199ee2;
+      --accent-primary-rgb: 40, 175, 243;
+      --accent-primary-text: #ffffff;
+
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+
+      --status-success: #059669;
+      --status-warning: #d97706;
+      --status-danger: #dc2626;
+      --status-danger-bg: #fef2f2;
+      --status-warning-bg: #fffbeb;
+      --status-success-bg: #ecfdf5;
+      --status-info: #0284c7;
+
+      --nav-failsafe-icon: #dc2626;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    .mono { font-family: var(--font-mono); }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-muted); border-radius: 999px; }
+
+    /* ================= SHELL ================= */
+    #app-container {
+      display: flex;
+      height: 100vh;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    #sidebar {
+      width: 248px;
+      min-width: 248px;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      z-index: 50;
+      transition: transform 0.2s ease, width 0.2s ease, min-width 0.2s ease;
+    }
+    #sidebar.collapsed { width: 72px; min-width: 72px; }
+    #sidebar.collapsed .brand,
+    #sidebar.collapsed .nav-text,
+    #sidebar.collapsed .sidebar-footer-text,
+    #sidebar.collapsed .nav-badge-inline { display: none; }
+    #sidebar.collapsed .sidebar-header { justify-content: center; padding: 0; }
+    #sidebar.collapsed .nav-link { justify-content: center; padding: 0.75rem 0; border-left: none; }
+    #sidebar.collapsed .nav-badge-dot { display: flex; position: absolute; top: 6px; right: 10px; }
+
+    .sidebar-header {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 1.25rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .brand { display: flex; align-items: center; gap: 0.65rem; font-weight: 700; font-size: 1.08rem; }
+    .brand-icon {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: var(--accent-primary); color: var(--accent-primary-text);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 0.98rem;
+    }
+
+    .icon-btn {
+      background: transparent; border: none; color: var(--text-muted);
+      width: 36px; height: 36px; border-radius: 8px;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .icon-btn:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+
+    .nav-menu {
+      flex: 1; list-style: none; padding: 1rem 0.75rem;
+      display: flex; flex-direction: column; gap: 0.3rem; overflow-y: auto;
+    }
+    .nav-item { position: relative; }
+    .nav-link {
+      display: flex; align-items: center; gap: 0.85rem;
+      padding: 0.68rem 0.85rem; color: var(--text-secondary);
+      border-radius: 8px; font-weight: 500; font-size: 0.88rem;
+      cursor: pointer; border-left: 3px solid transparent; text-decoration: none;
+    }
+    .nav-link:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+    .nav-link.active {
+      color: var(--accent-primary);
+      background: rgba(var(--accent-primary-rgb), 0.11);
+      border-left-color: var(--accent-primary);
+      font-weight: 600;
+    }
+    .nav-icon { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .nav-icon svg { width: 19px; height: 19px; stroke: currentColor; }
+    .nav-item[data-nav="dashboard"] .nav-icon svg { stroke: #38bdf8; }
+    .nav-item[data-nav="sermon-sender"] .nav-icon svg { stroke: #fb7185; }
+    .nav-item[data-nav="remote-player"] .nav-icon svg { stroke: #38bdf8; }
+    .nav-item[data-nav="checklists"] .nav-icon svg { stroke: #34d399; }
+    .nav-item[data-nav="failsafes"] .nav-icon svg { stroke: var(--nav-failsafe-icon); }
+    .nav-item[data-nav="roles"] .nav-icon svg { stroke: #fbbf24; }
+    .nav-item[data-nav="accounts"] .nav-icon svg { stroke: #a78bfa; }
+    .nav-item[data-nav="audit"] .nav-icon svg { stroke: #fb923c; }
+    .nav-link.active .nav-icon svg { stroke: var(--accent-primary) !important; }
+    .nav-item[data-nav="failsafes"].has-active .nav-icon svg { stroke: var(--status-danger) !important; }
+
+    .nav-badge-inline {
+      margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px;
+      border-radius: 999px; background: var(--status-danger); color: #fff;
+      font-size: 0.74rem; font-weight: 700; font-family: var(--font-mono);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .nav-badge-inline.muted {
+      background: var(--status-success-bg); color: var(--status-success);
+    }
+    .nav-badge-dot {
+      display: none; width: 16px; height: 16px; border-radius: 50%;
+      background: var(--status-danger); color: #fff;
+      font-size: 0.65rem; font-weight: 700; font-family: var(--font-mono);
+      align-items: center; justify-content: center;
+    }
+
+    @keyframes softPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+    .pulse { animation: softPulse 1.6s ease-in-out infinite; }
+
+    .sidebar-footer {
+      padding: 0.9rem 1rem; border-top: 1px solid var(--border-subtle);
+      display: flex; align-items: center; gap: 0.65rem;
+    }
+    .user-avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: var(--bg-card-hover); border: 1px solid var(--border-muted);
+      color: var(--text-primary); font-weight: 700; font-size: 0.82rem;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .user-name { font-size: 0.85rem; font-weight: 600; }
+    .user-role { font-size: 0.74rem; color: var(--text-muted); }
+
+    /* ================= MAIN ================= */
+    #main-wrapper { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+
+    #top-header {
+      height: 64px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem; gap: 1rem; flex-shrink: 0;
+    }
+    .header-left, .header-right { display: flex; align-items: center; gap: 0.65rem; }
+    .mobile-menu-btn { display: none; }
+    .breadcrumb-title { font-size: 0.95rem; font-weight: 600; color: var(--text-secondary); }
+
+    #content-area { flex: 1; overflow-y: auto; padding: 2.25rem 2.5rem 3rem; }
+
+    .page-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+      padding: 0.65rem 1.15rem; font-size: 0.92rem; font-weight: 600;
+      font-family: var(--font-sans); border-radius: 9px;
+      border: 1px solid transparent; cursor: pointer; white-space: nowrap; user-select: none;
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--accent-primary); color: var(--accent-primary-text); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-primary-hover); }
+    .btn-secondary { background: var(--bg-card); border-color: var(--border-muted); color: var(--text-primary); font-weight: 500; }
+    .btn-secondary:hover:not(:disabled) { background: var(--bg-card-hover); }
+    .btn-ghost { background: transparent; color: var(--text-muted); font-weight: 500; }
+    .btn-ghost:hover:not(:disabled) { background: var(--bg-card-hover); color: var(--text-primary); }
+    .btn-danger-solid { background: var(--status-danger); color: #fff; }
+    .btn-danger-solid:hover:not(:disabled) { opacity: 0.92; }
+    .btn-danger-outline { background: transparent; border-color: rgba(248, 81, 73, 0.45); color: var(--status-danger); font-weight: 500; }
+    .btn-danger-outline:hover:not(:disabled) { background: var(--status-danger-bg); }
+    .btn-sm { padding: 0.42rem 0.8rem; font-size: 0.84rem; border-radius: 7px; }
+    .btn-cancel-huge {
+      padding: 1rem 2.2rem;
+      font-size: 1.12rem;
+      font-weight: 700;
+      border-radius: 10px;
+      min-width: 190px;
+    }
+
+    /* ================= PAGE HEADER ================= */
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .page-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 1.75rem;
+      flex-wrap: wrap;
+    }
+    .page-title {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      line-height: 1.1;
+    }
+    .view-tabs { display: flex; align-items: center; gap: 1.25rem; }
+    .view-tab {
+      background: transparent; border: none;
+      font-family: var(--font-sans); font-size: 0.98rem; font-weight: 500;
+      color: var(--text-muted); cursor: pointer;
+      padding: 0.25rem 0; border-bottom: 2px solid transparent;
+    }
+    .view-tab:hover { color: var(--text-primary); }
+    .view-tab.active { color: var(--text-primary); border-bottom-color: var(--accent-primary); font-weight: 600; }
+
+    /* ================= SWITCH LIST (Single unified list — no duplicates!) ================= */
+    .switches-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+    }
+
+    /* ACTIVE COUNTDOWN CARD — Big, bold, unmistakable, ZERO clutter */
+    .switch-active {
+      background: var(--bg-card);
+      border: 1px solid rgba(224, 165, 38, 0.55);
+      border-left: 5px solid var(--status-warning);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .switch-active.urgent {
+      border-color: rgba(248, 81, 73, 0.6);
+      border-left-color: var(--status-danger);
+    }
+
+    .switch-active-inner {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 2.25rem;
+      padding: 2rem 2.25rem;
+    }
+
+    .active-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--status-warning);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.45rem;
+    }
+    .switch-active.urgent .active-kicker { color: var(--status-danger); }
+
+    .active-name {
+      font-size: 1.7rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+    .active-sub {
+      font-size: 0.96rem;
+      color: var(--text-muted);
+      margin-top: 0.45rem;
+    }
+
+    .active-clock-wrap {
+      text-align: right;
+    }
+    .active-clock {
+      font-family: var(--font-mono);
+      font-size: 4.1rem;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      color: var(--status-warning);
+    }
+    .switch-active.urgent .active-clock { color: var(--status-danger); }
+
+    .active-at {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin-top: 0.4rem;
+      font-family: var(--font-mono);
+    }
+
+    .active-actions {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.65rem;
+    }
+    .active-secondary-row {
+      display: flex;
+      justify-content: center;
+      gap: 0.85rem;
+    }
+    .link-btn {
+      background: transparent; border: none; color: var(--text-muted);
+      font-family: var(--font-sans); font-size: 0.84rem; font-weight: 500;
+      cursor: pointer; padding: 0.15rem 0.25rem;
+    }
+    .link-btn:hover { color: var(--text-primary); }
+
+    .progress-track { height: 6px; width: 100%; background: var(--border-subtle); }
+    .progress-fill {
+      height: 100%;
+      background: var(--status-warning);
+      transition: width 0.25s linear;
+    }
+    .switch-active.urgent .progress-fill { background: var(--status-danger); }
+
+    /* IDLE / ARMED SWITCH ROW — Spacious, large typography, zero chip soup */
+    .switch-row {
+      background: var(--bg-card);
+      border: 1px solid var(--border-muted);
+      border-radius: var(--radius-lg);
+      padding: 1.55rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.75rem;
+    }
+    .switch-row:hover { background: var(--bg-card-hover); border-color: var(--text-muted); }
+    .switch-row.paused { opacity: 0.55; }
+
+    .row-main {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      min-width: 0;
+      flex: 1;
+      cursor: pointer;
+    }
+    .row-dot {
+      width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
+      background: var(--status-success);
+    }
+    .row-dot.paused { background: var(--text-muted); }
+    .row-dot.skipped { background: var(--status-warning); }
+
+    .row-text { min-width: 0; }
+    .row-name {
+      font-size: 1.28rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .row-meta {
+      font-size: 0.94rem;
+      color: var(--text-muted);
+      margin-top: 0.2rem;
+    }
+
+    .row-controls {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-shrink: 0;
+    }
+
+    .row-status-text {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      margin-right: 0.35rem;
+      white-space: nowrap;
+    }
+    .row-status-text.skipped { color: var(--status-warning); }
+
+    /* Big clean toggle */
+    .toggle {
+      position: relative;
+      display: inline-flex;
+      width: 50px;
+      height: 28px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute; inset: 0;
+      background: var(--bg-active-row);
+      border: 1px solid var(--border-muted);
+      border-radius: 999px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .toggle-thumb {
+      position: absolute; top: 4px; left: 4px;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--text-muted);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .toggle input:checked + .toggle-track {
+      background: rgba(var(--accent-primary-rgb), 0.22);
+      border-color: var(--accent-primary);
+    }
+    .toggle input:checked + .toggle-track .toggle-thumb {
+      transform: translateX(22px);
+      background: var(--accent-primary);
+    }
+
+    /* Empty state */
+    .empty-state {
+      background: var(--bg-card);
+      border: 1px dashed var(--border-muted);
+      border-radius: var(--radius-lg);
+      padding: 4rem 2rem;
+      text-align: center;
+      color: var(--text-muted);
+    }
+    .empty-state h3 { font-size: 1.3rem; color: var(--text-primary); margin-bottom: 0.5rem; }
+    .empty-state p { margin-bottom: 1.25rem; }
+
+    /* ================= HISTORY (Calm & Spacious) ================= */
+    .history-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-muted);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .history-row { border-bottom: 1px solid var(--border-subtle); }
+    .history-row:last-child { border-bottom: none; }
+    .history-row-main {
+      display: grid;
+      grid-template-columns: 160px 115px 250px minmax(0, 1fr) 22px;
+      align-items: center;
+      gap: 1rem;
+      padding: 1.2rem 1.6rem;
+      cursor: pointer;
+    }
+    .history-row-main:hover { background: var(--bg-card-hover); }
+    .history-time { font-family: var(--font-mono); font-size: 0.85rem; color: var(--text-muted); }
+    .history-outcome { font-size: 0.86rem; font-weight: 700; }
+    .history-outcome.CANCELLED { color: var(--status-warning); }
+    .history-outcome.EXECUTED { color: var(--status-danger); }
+    .history-outcome.SKIPPED { color: var(--text-muted); }
+    .history-outcome.TRIGGERED { color: var(--status-info); }
+    .history-name { font-size: 1rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-note { font-size: 0.9rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-detail {
+      display: none;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
+      padding: 1rem 1.6rem;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+    .history-row.open .history-detail { display: block; }
+    .trace-item {
+      display: flex; align-items: center; gap: 0.75rem;
+      margin-top: 0.6rem; padding: 0.6rem 0.85rem;
+      background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 7px;
+      font-family: var(--font-mono); font-size: 0.8rem; flex-wrap: wrap;
+    }
+
+    /* ================= MODAL (Clean & Spacious) ================= */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 7, 10, 0.76);
+      display: none; align-items: center; justify-content: center;
+      z-index: 1000; padding: 1.25rem;
+    }
+    [data-theme="white"] .modal-backdrop { background: rgba(15, 23, 42, 0.45); }
+    .modal-backdrop.active { display: flex; }
+
+    .modal-dialog {
+      background: var(--bg-card);
+      border: 1px solid var(--border-muted);
+      border-radius: var(--radius-lg);
+      width: 100%; max-width: 680px; max-height: 90vh;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1.25rem 1.6rem; border-bottom: 1px solid var(--border-subtle);
+    }
+    .modal-title { font-size: 1.2rem; font-weight: 700; }
+
+    .modal-tabs {
+      display: flex; gap: 0.5rem; padding: 0 1.6rem;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface); overflow-x: auto;
+    }
+    .modal-tab {
+      background: transparent; border: none; border-bottom: 2px solid transparent;
+      color: var(--text-muted); font-family: var(--font-sans); font-size: 0.9rem; font-weight: 500;
+      padding: 0.85rem 0.65rem; cursor: pointer; white-space: nowrap; margin-bottom: -1px;
+    }
+    .modal-tab.active { color: var(--accent-primary); border-bottom-color: var(--accent-primary); font-weight: 600; }
+
+    .modal-body { padding: 1.5rem 1.6rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1.15rem; }
+    .tab-panel { display: none; flex-direction: column; gap: 1.15rem; }
+    .tab-panel.active { display: flex; }
+
+    .modal-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+      padding: 1.1rem 1.6rem; border-top: 1px solid var(--border-subtle); background: var(--bg-surface);
+    }
+
+    .form-group { display: flex; flex-direction: column; gap: 0.4rem; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .form-label { font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); }
+    .form-control, .form-select, .form-textarea {
+      width: 100%; padding: 0.68rem 0.85rem;
+      background: var(--bg-surface); border: 1px solid var(--border-muted); border-radius: 8px;
+      color: var(--text-primary); font-family: var(--font-sans); font-size: 0.95rem;
+    }
+    .form-control.mono, .form-textarea.mono { font-family: var(--font-mono); font-size: 0.85rem; }
+    .form-control:focus, .form-select:focus, .form-textarea:focus { outline: none; border-color: var(--accent-primary); }
+    .form-textarea { min-height: 70px; resize: vertical; }
+    .form-hint { font-size: 0.8rem; color: var(--text-muted); }
+
+    .chip-row { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .chip-btn {
+      background: var(--bg-surface); border: 1px solid var(--border-muted);
+      color: var(--text-secondary); font-family: var(--font-mono);
+      font-size: 0.82rem; font-weight: 600; padding: 0.45rem 0.78rem;
+      border-radius: 7px; cursor: pointer;
+    }
+    .chip-btn.active {
+      background: rgba(var(--accent-primary-rgb), 0.16);
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+    }
+
+    .divider { height: 1px; background: var(--border-subtle); }
+
+    .section-toggle {
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    }
+    .section-toggle-title { font-size: 1rem; font-weight: 600; color: var(--text-primary); }
+    .section-toggle-sub { font-size: 0.84rem; color: var(--text-muted); }
+
+    .check-row { display: flex; align-items: center; gap: 0.55rem; font-size: 0.9rem; color: var(--text-secondary); cursor: pointer; }
+    .check-row input { accent-color: var(--accent-primary); width: 17px; height: 17px; }
+
+    .copy-row { display: flex; gap: 0.5rem; }
+    .copy-row .form-control { flex: 1; font-family: var(--font-mono); font-size: 0.82rem; }
+
+    .req-stage { display: flex; flex-direction: column; gap: 0.65rem; }
+    .req-stage-head { display: flex; align-items: center; justify-content: space-between; }
+    .req-stage-title { font-size: 0.92rem; font-weight: 600; }
+    .req-row { display: flex; flex-direction: column; gap: 0.5rem; }
+    .req-row-top { display: grid; grid-template-columns: 98px minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; }
+    .req-extra { display: none; flex-direction: column; gap: 0.5rem; padding-left: 0.25rem; }
+    .req-row.expanded .req-extra { display: flex; }
+
+    .test-result {
+      padding: 0.65rem 0.85rem; border-radius: 7px; font-family: var(--font-mono); font-size: 0.82rem;
+      background: var(--status-success-bg); border: 1px solid rgba(var(--accent-primary-rgb), 0.35);
+      color: var(--status-success); display: none;
+    }
+    .test-result.show { display: block; }
+
+    .placeholder-view {
+      background: var(--bg-card); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg); padding: 2.5rem; max-width: 620px;
+    }
+    .placeholder-view h2 { font-size: 1.35rem; margin-bottom: 0.5rem; }
+    .placeholder-view p { color: var(--text-muted); margin-bottom: 1.25rem; }
+
+    #toast-container {
+      position: fixed; bottom: 1.25rem; right: 1.25rem;
+      display: flex; flex-direction: column; gap: 0.5rem; z-index: 2000; pointer-events: none;
+    }
+    .toast {
+      background: var(--bg-card); border: 1px solid var(--border-muted);
+      border-left: 3px solid var(--accent-primary); border-radius: 8px;
+      padding: 0.75rem 1.1rem; font-size: 0.88rem; color: var(--text-primary);
+    }
+    .toast.warning { border-left-color: var(--status-warning); }
+    .toast.danger { border-left-color: var(--status-danger); }
+
+    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 40; }
+
+    /* ================= RESPONSIVE ================= */
+    @media (max-width: 960px) {
+      .switch-active-inner {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+        padding: 1.65rem 1.5rem;
+      }
+      .active-clock-wrap { text-align: left; }
+      .active-clock { font-size: 3.5rem; }
+      .btn-cancel-huge { width: 100%; }
+      .switch-row { flex-direction: column; align-items: stretch; gap: 1.1rem; padding: 1.35rem 1.4rem; }
+      .row-controls { justify-content: space-between; }
+      .history-row-main { grid-template-columns: 1fr auto; gap: 0.35rem 0.75rem; }
+      .history-time, .history-note { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 760px) {
+      #sidebar { position: fixed; top: 0; left: 0; bottom: 0; transform: translateX(-100%); }
+      #sidebar.mobile-open { transform: translateX(0); }
+      .sidebar-overlay.active { display: block; }
+      .mobile-menu-btn { display: inline-flex; }
+      #top-header { padding: 0 1rem; }
+      #content-area { padding: 1.35rem 1rem 2rem; }
+      .page-title { font-size: 1.65rem; }
+      .active-name { font-size: 1.4rem; }
+      .active-clock { font-size: 3.1rem; }
+      .row-name { font-size: 1.12rem; }
+      .form-row { grid-template-columns: 1fr; }
+      .req-row-top { grid-template-columns: 82px minmax(0, 1fr) auto; }
+      .req-row-top .req-del-btn { grid-column: 3; }
+      #toast-container { left: 0.75rem; right: 0.75rem; bottom: 0.75rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-container">
+    <!-- Native AV Audit Sidebar -->
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-icon">AV</div>
+          <span>AV Audit</span>
+        </div>
+        <button class="icon-btn" id="btn-toggle-sidebar" title="Toggle Navigation" aria-label="Toggle Navigation">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+      </div>
+
+      <ul class="nav-menu">
+        <li class="nav-item" data-nav="dashboard">
+          <a class="nav-link" data-page="dashboard" href="#dashboard">
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+            <span class="nav-text">Dashboard</span>
+          </a>
+        </li>
+        <li class="nav-item" data-nav="sermon-sender">
+          <a class="nav-link" data-page="sermon-sender" href="#sermon-sender">
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg></span>
+            <span class="nav-text">Recordings Sender</span>
+          </a>
+        </li>
+        <li class="nav-item" data-nav="remote-player">
+          <a class="nav-link" data-page="remote-player" href="#remote-player">
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+            <span class="nav-text">Remote Player</span>
+          </a>
+        </li>
+        <li class="nav-item" data-nav="checklists">
+          <a class="nav-link" data-page="checklists" href="#checklists">
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg></span>
+            <span class="nav-text">Checklists</span>
+            <span class="nav-badge-inline muted">2</span>
+          </a>
+        </li>
+        <li class="nav-item has-active" data-nav="failsafes" id="nav-item-failsafes">
+          <a class="nav-link active" data-page="failsafes" href="#failsafes" id="nav-failsafes">
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 4.5 6v5.75c0 4.65 3.15 8.85 7.5 10.25 4.35-1.4 7.5-5.6 7.5-10.25V6L12 2.5Z"/><path d="M12 8v4l2.5 1.5"/></svg></span>
+            <span class="nav-text">Failsafes</span>
+            <span class="nav-badge-inline pulse" id="nav-badge-failsafes">1</span>
+            <span class="nav-badge-dot pulse" id="nav-badge-failsafes-collapsed">1</span>
+          </a>
+        </li>
+        <li class="nav-item" data-nav="roles">
+          <a class="nav-link" data-page="roles" href="#roles">
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"/></svg></span>
+            <span class="nav-text">Roles &amp; Permissions</span>
+          </a>
+        </li>
+        <li class="nav-item" data-nav="accounts">
+          <a class="nav-link" data-page="accounts" href="#accounts">
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0-3-3.85"/></svg></span>
+            <span class="nav-text">Accounts</span>
+          </a>
+        </li>
+        <li class="nav-item" data-nav="audit">
+          <a class="nav-link" data-page="audit" href="#audit">
+            <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg></span>
+            <span class="nav-text">Audit Log</span>
+          </a>
+        </li>
+      </ul>
+
+      <div class="sidebar-footer">
+        <div class="user-avatar">A</div>
+        <div class="sidebar-footer-text">
+          <div class="user-name">admin</div>
+          <div class="user-role">Operator</div>
+        </div>
+      </div>
+    </aside>
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+    <!-- Main Wrapper -->
+    <div id="main-wrapper">
+      <header id="top-header">
+        <div class="header-left">
+          <button class="icon-btn mobile-menu-btn" id="btn-mobile-menu" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <span class="breadcrumb-title" id="breadcrumb-title">Failsafes</span>
+        </div>
+        <div class="header-right">
+          <button class="btn btn-secondary btn-sm" id="btn-theme-toggle">Light</button>
+          <button class="btn btn-ghost btn-sm" id="btn-reset-demo">Reset</button>
+        </div>
+      </header>
+
+      <main id="content-area">
+        <!-- FAILSAFES -->
+        <div class="page-inner" id="page-failsafes">
+          <div class="page-header">
+            <div class="page-title-wrap">
+              <h1 class="page-title">Failsafes</h1>
+              <nav class="view-tabs" role="tablist">
+                <button class="view-tab active" data-tab="switches" id="tab-btn-switches" role="tab">Switches</button>
+                <button class="view-tab" data-tab="history" id="tab-btn-history" role="tab">History</button>
+              </nav>
+            </div>
+            <button class="btn btn-primary" id="btn-new-failsafe">+ New Failsafe</button>
+          </div>
+
+          <div id="view-tab-switches" class="switches-list"></div>
+
+          <div id="view-tab-history" style="display:none;">
+            <div class="history-card" id="history-list"></div>
+          </div>
+        </div>
+
+        <!-- OTHER PAGE (shows no global banner, red nav pill only) -->
+        <div class="page-inner" id="page-other" style="display:none;">
+          <div class="placeholder-view">
+            <h2 id="other-page-title">Checklists</h2>
+            <p>No global banner appears here during an active countdown — only the red number pill next to <strong>Failsafes</strong> in the sidebar.</p>
+            <button class="btn btn-secondary btn-sm" id="btn-back-to-failsafes">Back to Failsafes</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- CREATE / EDIT MODAL -->
+  <div class="modal-backdrop" id="modal-editor" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-labelledby="editor-title">
+      <div class="modal-header">
+        <div class="modal-title" id="editor-title">New Failsafe</div>
+        <button class="icon-btn" id="btn-close-editor" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-tabs" role="tablist">
+        <button class="modal-tab active" data-mtab="general" type="button">General</button>
+        <button class="modal-tab" data-mtab="trigger" type="button">Trigger</button>
+        <button class="modal-tab" data-mtab="condition" type="button">Condition</button>
+        <button class="modal-tab" data-mtab="requests" type="button">HTTP Requests</button>
+      </div>
+
+      <form id="editor-form" style="display:flex; flex-direction:column; min-height:0; flex:1;">
+        <div class="modal-body">
+          <!-- GENERAL -->
+          <div class="tab-panel active" data-mpanel="general">
+            <div class="form-group">
+              <label class="form-label" for="fs-name">Name</label>
+              <input class="form-control" id="fs-name" type="text" placeholder="e.g. Sunday Rack Shutdown" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Cancel Window</label>
+              <div class="form-row" style="grid-template-columns: 140px 1fr;">
+                <input class="form-control mono" id="fs-duration-val" type="number" min="1" max="1440" value="30" required>
+                <select class="form-select" id="fs-duration-unit">
+                  <option value="minutes">Minutes</option>
+                  <option value="seconds">Seconds</option>
+                </select>
+              </div>
+              <div class="chip-row" style="margin-top:0.2rem;">
+                <button type="button" class="chip-btn" data-preset="15:seconds">15s</button>
+                <button type="button" class="chip-btn" data-preset="5:minutes">5m</button>
+                <button type="button" class="chip-btn" data-preset="15:minutes">15m</button>
+                <button type="button" class="chip-btn" data-preset="30:minutes">30m</button>
+                <button type="button" class="chip-btn" data-preset="60:minutes">60m</button>
+              </div>
+            </div>
+            <label class="check-row">
+              <input type="checkbox" id="fs-enabled" checked>
+              <span>Enabled (armed)</span>
+            </label>
+          </div>
+
+          <!-- TRIGGER -->
+          <div class="tab-panel" data-mpanel="trigger">
+            <div class="section-toggle">
+              <div>
+                <div class="section-toggle-title">Schedule</div>
+                <div class="section-toggle-sub">America/Los_Angeles · Cancelling skips until next run</div>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="fs-sched-enabled" checked>
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div id="sched-fields" style="display:flex; flex-direction:column; gap:0.85rem;">
+              <div class="chip-row" id="fs-day-chips">
+                <button type="button" class="chip-btn" data-day="Sun">Sun</button>
+                <button type="button" class="chip-btn" data-day="Mon">Mon</button>
+                <button type="button" class="chip-btn" data-day="Tue">Tue</button>
+                <button type="button" class="chip-btn" data-day="Wed">Wed</button>
+                <button type="button" class="chip-btn" data-day="Thu">Thu</button>
+                <button type="button" class="chip-btn" data-day="Fri">Fri</button>
+                <button type="button" class="chip-btn" data-day="Sat">Sat</button>
+              </div>
+              <div class="form-group" style="max-width:200px;">
+                <label class="form-label" for="fs-sched-time">Time</label>
+                <input class="form-control mono" id="fs-sched-time" type="time" value="12:30">
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="section-toggle">
+              <div>
+                <div class="section-toggle-title">HTTP Trigger</div>
+                <div class="section-toggle-sub">Trigger externally with a secret token</div>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="fs-http-enabled">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div id="http-fields" style="display:flex; flex-direction:column; gap:0.75rem;">
+              <div class="copy-row">
+                <input class="form-control" id="fs-http-url" type="text" readonly>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-trigger">Copy</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-regen-token">Regen</button>
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="fs-http-cancel-enabled" checked>
+                <span>Allow HTTP cancel endpoint</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- CONDITION -->
+          <div class="tab-panel" data-mpanel="condition">
+            <div class="section-toggle">
+              <div>
+                <div class="section-toggle-title">Condition Check (Optional)</div>
+                <div class="section-toggle-sub">Only start countdown when this returns true</div>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="fs-cond-enabled">
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div id="cond-fields" style="display:flex; flex-direction:column; gap:1rem;">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="fs-cond-source">Source</label>
+                  <select class="form-select" id="fs-cond-source">
+                    <option value="info">/info/:key State</option>
+                    <option value="http">HTTP GET Check</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="fs-cond-target" id="cond-target-label">Info Key</label>
+                  <input class="form-control mono" id="fs-cond-target" type="text" placeholder="sanctuary/rack_power">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="fs-cond-expr">Expression</label>
+                <input class="form-control mono" id="fs-cond-expr" type="text" placeholder="data.state === 'ON'">
+              </div>
+              <label class="check-row">
+                <input type="checkbox" id="fs-cond-recheck" checked>
+                <span>Re-check condition right before executing</span>
+              </label>
+              <div style="display:flex; align-items:center; gap:0.75rem;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-test-condition">Test Condition</button>
+              </div>
+              <div class="test-result" id="cond-test-result"></div>
+            </div>
+          </div>
+
+          <!-- HTTP REQUESTS -->
+          <div class="tab-panel" data-mpanel="requests">
+            <div class="req-stage">
+              <div class="req-stage-head">
+                <span class="req-stage-title">Notify (when triggered)</span>
+                <button type="button" class="btn btn-secondary btn-sm" data-add-req="notify">+ Add</button>
+              </div>
+              <div id="req-list-notify" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
+            </div>
+            <div class="divider"></div>
+            <div class="req-stage">
+              <div class="req-stage-head">
+                <span class="req-stage-title">Execute (when timer runs out)</span>
+                <button type="button" class="btn btn-secondary btn-sm" data-add-req="execute">+ Add</button>
+              </div>
+              <div id="req-list-execute" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
+            </div>
+            <div class="divider"></div>
+            <div class="req-stage">
+              <div class="req-stage-head">
+                <span class="req-stage-title">All Clear (optional, on cancel)</span>
+                <button type="button" class="btn btn-secondary btn-sm" data-add-req="clear">+ Add</button>
+              </div>
+              <div id="req-list-clear" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-outline btn-sm" id="btn-delete-in-modal" style="display:none;">Delete</button>
+          <div style="display:flex; gap:0.5rem; margin-left:auto;">
+            <button type="button" class="btn btn-secondary" id="btn-cancel-editor">Close</button>
+            <button type="submit" class="btn btn-primary" id="btn-save-editor">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script>
+    (function () {
+      const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const TZ = 'America/Los_Angeles';
+
+      const uid = (p = 'fs') => `${p}_${Math.random().toString(36).slice(2, 8)}`;
+      const tokenGen = () => Array.from({ length: 16 }, () => 'abcdef0123456789'[Math.floor(Math.random() * 16)]).join('');
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+      function fmtClock(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+        if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+        return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+      }
+      function fmtTime12(ts) {
+        return new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(ts));
+      }
+      function fmtShortDateTime(ts) {
+        return new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(ts));
+      }
+      function fmtSchedTime(hhmm) {
+        if (!hhmm) return '';
+        const [H, M] = hhmm.split(':').map(Number);
+        return `${H % 12 || 12}:${String(M).padStart(2, '0')} ${H >= 12 ? 'PM' : 'AM'}`;
+      }
+      function fmtDuration(sec) {
+        return sec < 60 ? `${sec}s` : (sec % 60 === 0 ? `${sec / 60}m` : `${Math.floor(sec / 60)}m ${sec % 60}s`);
+      }
+      function nextRunLabel(sw) {
+        if (!sw.schedule.enabled || !sw.schedule.days.length) return 'HTTP only';
+        const now = new Date();
+        const [th, tm] = sw.schedule.time.split(':').map(Number);
+        let best = null;
+        for (let add = 0; add <= 7; add++) {
+          const d = new Date(now.getTime() + add * 86400000);
+          if (!sw.schedule.days.includes(DAYS[d.getDay()])) continue;
+          const run = new Date(d);
+          run.setHours(th, tm, 0, 0);
+          if (run.getTime() > now.getTime() + 1000) { best = run; break; }
+        }
+        if (!best) return '';
+        const diffMin = Math.round((best.getTime() - now.getTime()) / 60000);
+        if (diffMin < 60) return `in ${Math.max(1, diffMin)}m`;
+        const h = Math.floor(diffMin / 60);
+        if (h < 24) return `in ${h}h`;
+        return `in ${Math.floor(h / 24)}d`;
+      }
+
+      function createInitialState() {
+        const now = Date.now();
+        return {
+          switches: [
+            {
+              id: 'fs_rack_01',
+              name: 'Sanctuary AV Rack Shutdown',
+              enabled: true,
+              durationSec: 30 * 60,
+              schedule: { enabled: true, days: ['Sun', 'Wed'], time: '13:30' },
+              httpTrigger: { enabled: true, token: '9a4f2c81b03e7d12', allowCancel: true },
+              condition: { enabled: true, source: 'info', target: 'sanctuary/rack_power', expr: "data.state === 'ON'", recheck: true },
+              requests: {
+                notify: [{ id: uid('r'), method: 'POST', url: 'https://ntfy.sh/av-tech-alerts', headers: '', body: '{"message":"{{name}} in {{countdownMinutes}}m"}' }],
+                execute: [{ id: uid('r'), method: 'POST', url: 'http://10.0.1.50:8000/api/location/1/2/press', headers: '', body: '' }],
+                clear: [{ id: uid('r'), method: 'POST', url: 'https://ntfy.sh/av-tech-alerts', headers: '', body: '{"message":"All clear — {{cancelledBy}}"}' }]
+              },
+              runtime: {
+                status: 'COUNTING',
+                expiresAt: now + (24 * 60 + 18) * 1000,
+                triggerSource: 'Scheduled · Sun 1:30 PM'
+              }
+            },
+            {
+              id: 'fs_stream_02',
+              name: 'Livestream End Failsafe',
+              enabled: true,
+              durationSec: 15 * 60,
+              schedule: { enabled: true, days: ['Sun'], time: '12:45' },
+              httpTrigger: { enabled: true, token: '3e1c9d40f7a8b215', allowCancel: true },
+              condition: { enabled: true, source: 'http', target: 'http://10.0.1.25:4455/api/status', expr: 'data.streaming === true', recheck: true },
+              requests: {
+                notify: [{ id: uid('r'), method: 'POST', url: 'https://discord.com/api/webhooks/stream', headers: '', body: '' }],
+                execute: [{ id: uid('r'), method: 'POST', url: 'http://10.0.1.25:4455/api/stream/stop', headers: '', body: '' }],
+                clear: []
+              },
+              runtime: { status: 'ARMED', expiresAt: null, triggerSource: null }
+            },
+            {
+              id: 'fs_lobby_03',
+              name: 'Lobby Displays Off',
+              enabled: true,
+              durationSec: 10 * 60,
+              schedule: { enabled: false, days: [], time: '22:00' },
+              httpTrigger: { enabled: true, token: '7c22d4aa90ef1138', allowCancel: true },
+              condition: { enabled: false, source: 'info', target: '', expr: '', recheck: false },
+              requests: {
+                notify: [{ id: uid('r'), method: 'POST', url: 'https://ntfy.sh/lobby-av', headers: '', body: '' }],
+                execute: [{ id: uid('r'), method: 'POST', url: 'http://10.0.1.50:8000/api/location/2/4/press', headers: '', body: '' }],
+                clear: []
+              },
+              runtime: { status: 'ARMED', expiresAt: null, triggerSource: null }
+            },
+            {
+              id: 'fs_stage_04',
+              name: 'Stage Lights House Reset',
+              enabled: false,
+              durationSec: 20 * 60,
+              schedule: { enabled: true, days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], time: '23:00' },
+              httpTrigger: { enabled: false, token: '551ab0c41e90d312', allowCancel: false },
+              condition: { enabled: false, source: 'info', target: '', expr: '', recheck: false },
+              requests: {
+                notify: [{ id: uid('r'), method: 'POST', url: 'https://ntfy.sh/av-tech-alerts', headers: '', body: '' }],
+                execute: [{ id: uid('r'), method: 'GET', url: 'http://10.0.1.60/preset/worklight', headers: '', body: '' }],
+                clear: []
+              },
+              runtime: { status: 'ARMED', expiresAt: null, triggerSource: null }
+            }
+          ],
+          history: [
+            { id: uid('h'), ts: now - 342000, switchName: 'Sanctuary AV Rack Shutdown', outcome: 'TRIGGERED', summary: 'Countdown started (30m). Notify sent.', trace: [{ method: 'POST', url: 'https://ntfy.sh/av-tech-alerts', status: 200, ms: 92 }] },
+            { id: uid('h'), ts: now - 86400000 * 2, switchName: 'Lobby Displays Off', outcome: 'EXECUTED', summary: 'Timed out after 10m. Ran 1 request.', trace: [{ method: 'POST', url: 'http://10.0.1.50:8000/api/location/2/4/press', status: 200, ms: 38 }] },
+            { id: uid('h'), ts: now - 86400000 * 4, switchName: 'Stage Lights House Reset', outcome: 'CANCELLED', summary: 'Cancelled by @alex (11m left).', trace: [] },
+            { id: uid('h'), ts: now - 86400000 * 6, switchName: 'Livestream End Failsafe', outcome: 'SKIPPED', summary: 'Condition was false.', trace: [] }
+          ]
+        };
+      }
+
+      let state = createInitialState();
+      let editingId = null;
+      let editorRequests = { notify: [], execute: [], clear: [] };
+      let activeToken = tokenGen();
+
+      const elList = document.getElementById('view-tab-switches');
+      const elHistory = document.getElementById('history-list');
+      const elBadge = document.getElementById('nav-badge-failsafes');
+      const elBadgeCol = document.getElementById('nav-badge-failsafes-collapsed');
+      const elNavItem = document.getElementById('nav-item-failsafes');
+      const elModal = document.getElementById('modal-editor');
+
+      function showToast(msg, type = 'info') {
+        const c = document.getElementById('toast-container');
+        while (c.children.length >= 2) c.firstElementChild.remove();
+        const t = document.createElement('div');
+        t.className = `toast ${type === 'warning' ? 'warning' : (type === 'danger' ? 'danger' : '')}`;
+        t.textContent = msg;
+        c.appendChild(t);
+        setTimeout(() => t.remove(), 3200);
+      }
+
+      function addHistory(switchName, outcome, summary, trace = []) {
+        state.history.unshift({ id: uid('h'), ts: Date.now(), switchName, outcome, summary, trace });
+        renderHistory();
+      }
+
+      function updateNavBadge() {
+        const count = state.switches.filter(s => s.runtime.status === 'COUNTING').length;
+        if (count > 0) {
+          elBadge.style.display = 'inline-flex';
+          elBadge.textContent = count;
+          elBadgeCol.textContent = count;
+          elBadgeCol.style.removeProperty('display');
+          elNavItem.classList.add('has-active');
+        } else {
+          elBadge.style.display = 'none';
+          elBadgeCol.style.display = 'none';
+          elNavItem.classList.remove('has-active');
+        }
+      }
+
+      function renderSwitches() {
+        if (!state.switches.length) {
+          elList.innerHTML = `
+            <div class="empty-state">
+              <h3>No failsafes yet</h3>
+              <p>Create one to schedule automatic alerts and fail-safe HTTP actions.</p>
+              <button class="btn btn-primary" id="btn-empty-new">+ New Failsafe</button>
+            </div>`;
+          document.getElementById('btn-empty-new')?.addEventListener('click', () => openEditor(null));
+          return;
+        }
+
+        // Active countdowns always float to the top — each switch appears ONCE!
+        const sorted = [...state.switches].sort((a, b) => {
+          const ac = a.runtime.status === 'COUNTING' ? 0 : (a.enabled ? 1 : 2);
+          const bc = b.runtime.status === 'COUNTING' ? 0 : (b.enabled ? 1 : 2);
+          return ac - bc;
+        });
+
+        const now = Date.now();
+        elList.innerHTML = sorted.map(sw => {
+          if (sw.runtime.status === 'COUNTING') {
+            const remainSec = Math.max(0, (sw.runtime.expiresAt - now) / 1000);
+            const pct = Math.max(0, Math.min(100, (remainSec / sw.durationSec) * 100));
+            const isUrgent = remainSec <= 300 || pct <= 20;
+            return `
+              <section class="switch-active ${isUrgent ? 'urgent' : ''}" data-countdown-id="${sw.id}">
+                <div class="switch-active-inner">
+                  <div>
+                    <div class="active-kicker">
+                      <span class="pulse">●</span>
+                      Active Countdown
+                    </div>
+                    <div class="active-name">${esc(sw.name)}</div>
+                    <div class="active-sub">${esc(sw.runtime.triggerSource || 'Manual trigger')}</div>
+                  </div>
+                  <div class="active-clock-wrap">
+                    <div class="active-clock" data-clock-for="${sw.id}">${fmtClock(remainSec)}</div>
+                    <div class="active-at">Runs at ${fmtTime12(sw.runtime.expiresAt)}</div>
+                  </div>
+                  <div class="active-actions">
+                    <button class="btn btn-danger-solid btn-cancel-huge" data-action="cancel" data-id="${sw.id}">
+                      Cancel
+                    </button>
+                    <div class="active-secondary-row">
+                      <button class="link-btn" data-action="fast-forward" data-id="${sw.id}" title="Jump to 3 seconds (demo)">Fast-Fwd</button>
+                      <button class="link-btn" data-action="edit" data-id="${sw.id}">Edit</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" data-bar-for="${sw.id}" style="width:${pct.toFixed(2)}%;"></div>
+                </div>
+              </section>`;
+          }
+
+          const isSkipped = sw.runtime.status === 'SKIPPED';
+          const schedStr = sw.schedule.enabled && sw.schedule.days.length
+            ? `${sw.schedule.days.join(', ')} at ${fmtSchedTime(sw.schedule.time)} · ${fmtDuration(sw.durationSec)} window`
+            : `HTTP trigger only · ${fmtDuration(sw.durationSec)} window`;
+          const statusLabel = !sw.enabled ? 'Paused' : (isSkipped ? 'Skipped next' : nextRunLabel(sw));
+
+          return `
+            <article class="switch-row ${!sw.enabled ? 'paused' : ''}" data-card-id="${sw.id}">
+              <div class="row-main" data-action="edit" data-id="${sw.id}">
+                <span class="row-dot ${!sw.enabled ? 'paused' : (isSkipped ? 'skipped' : '')}"></span>
+                <div class="row-text">
+                  <div class="row-name">${esc(sw.name)}</div>
+                  <div class="row-meta">${esc(schedStr)}</div>
+                </div>
+              </div>
+              <div class="row-controls">
+                <span class="row-status-text ${isSkipped ? 'skipped' : ''}">${esc(statusLabel)}</span>
+                <button class="btn btn-secondary btn-sm" data-action="trigger" data-id="${sw.id}">Trigger</button>
+                <label class="toggle" title="${sw.enabled ? 'Pause' : 'Enable'}">
+                  <input type="checkbox" data-action="toggle-enabled" data-id="${sw.id}" ${sw.enabled ? 'checked' : ''}>
+                  <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                </label>
+              </div>
+            </article>`;
+        }).join('');
+      }
+
+      function renderHistory() {
+        if (!state.history.length) {
+          elHistory.innerHTML = `<div style="padding:3rem; text-align:center; color:var(--text-muted);">No history yet.</div>`;
+          return;
+        }
+        elHistory.innerHTML = state.history.map(h => `
+          <div class="history-row">
+            <div class="history-row-main">
+              <div class="history-time">${fmtShortDateTime(h.ts)}</div>
+              <div class="history-outcome ${esc(h.outcome)}">${esc(h.outcome)}</div>
+              <div class="history-name">${esc(h.switchName)}</div>
+              <div class="history-note">${esc(h.summary)}</div>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <div class="history-detail">
+              <div>${esc(h.summary)}</div>
+              ${h.trace && h.trace.length ? h.trace.map(t => `
+                <div class="trace-item">
+                  <strong>${esc(t.method)}</strong>
+                  <span style="flex:1;">${esc(t.url)}</span>
+                  <span style="color:var(--status-success);">${t.status}</span>
+                  <span style="color:var(--text-muted);">${t.ms}ms</span>
+                </div>`).join('') : ''}
+            </div>
+          </div>`).join('');
+      }
+
+      function renderAll() {
+        updateNavBadge();
+        renderSwitches();
+        renderHistory();
+      }
+
+      // ================= ACTIONS =================
+      function triggerSwitch(id, source = 'Triggered manually') {
+        const sw = state.switches.find(s => s.id === id);
+        if (!sw || sw.runtime.status === 'COUNTING') return;
+        sw.runtime.status = 'COUNTING';
+        sw.runtime.expiresAt = Date.now() + sw.durationSec * 1000;
+        sw.runtime.triggerSource = source;
+        const trace = sw.requests.notify.map(r => ({ method: r.method, url: r.url || '(empty)', status: 200, ms: 65 }));
+        addHistory(sw.name, 'TRIGGERED', `Countdown started (${fmtDuration(sw.durationSec)}).`, trace);
+        showToast(`${sw.name} started (${fmtDuration(sw.durationSec)}).`, 'warning');
+        renderAll();
+      }
+
+      function cancelSwitch(id) {
+        const sw = state.switches.find(s => s.id === id);
+        if (!sw || sw.runtime.status !== 'COUNTING') return;
+        const remain = Math.max(0, (sw.runtime.expiresAt - Date.now()) / 1000);
+        const note = sw.schedule.enabled
+          ? 'It will skip until the next scheduled time.'
+          : 'It will return to armed until triggered again.';
+        if (!window.confirm(`Cancel "${sw.name}"?\n\n${fmtClock(remain)} remaining. ${note}`)) return;
+
+        sw.runtime.status = sw.schedule.enabled ? 'SKIPPED' : 'ARMED';
+        sw.runtime.expiresAt = null;
+        sw.runtime.triggerSource = null;
+        const clearTrace = sw.requests.clear.map(r => ({ method: r.method, url: r.url || '(empty)', status: 200, ms: 58 }));
+        addHistory(sw.name, 'CANCELLED', `Cancelled by @admin (${fmtClock(remain)} left).`, clearTrace);
+        showToast(`Cancelled ${sw.name}.`);
+        renderAll();
+      }
+
+      function executeExpired(sw) {
+        const trace = sw.requests.execute.map(r => ({ method: r.method, url: r.url || '(empty)', status: 200, ms: 44 }));
+        sw.runtime.status = 'ARMED';
+        sw.runtime.expiresAt = null;
+        sw.runtime.triggerSource = null;
+        addHistory(sw.name, 'EXECUTED', `Timer expired. Ran ${trace.length} request(s).`, trace);
+        showToast(`${sw.name} executed ${trace.length} HTTP request(s).`, 'danger');
+        renderAll();
+      }
+
+      function fastForwardSwitch(id) {
+        const sw = state.switches.find(s => s.id === id);
+        if (!sw || sw.runtime.status !== 'COUNTING') return;
+        sw.runtime.expiresAt = Date.now() + 3400;
+        renderSwitches();
+      }
+
+      function deleteSwitch(id) {
+        const sw = state.switches.find(s => s.id === id);
+        if (!sw) return;
+        if (!window.confirm(`Delete "${sw.name}"?`)) return;
+        state.switches = state.switches.filter(s => s.id !== id);
+        closeEditor();
+        showToast(`Deleted ${sw.name}.`);
+        renderAll();
+      }
+
+      // ================= MODAL =================
+      function setModalTab(k) {
+        document.querySelectorAll('.modal-tab').forEach(b => b.classList.toggle('active', b.dataset.mtab === k));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.mpanel === k));
+      }
+      function syncUrls(id, token) {
+        document.getElementById('fs-http-url').value = `https://av-audit.local/api/failsafe/${id}/trigger?token=${token}`;
+      }
+      function syncCondUI() {
+        document.getElementById('cond-fields').style.display = document.getElementById('fs-cond-enabled').checked ? 'flex' : 'none';
+        const isInfo = document.getElementById('fs-cond-source').value === 'info';
+        document.getElementById('cond-target-label').textContent = isInfo ? 'Info Key' : 'HTTP URL';
+      }
+      function renderReqList(stage) {
+        const box = document.getElementById(`req-list-${stage}`);
+        const list = editorRequests[stage];
+        if (!list.length) {
+          box.innerHTML = `<div class="form-hint">None configured.</div>`;
+          return;
+        }
+        box.innerHTML = list.map((r, i) => `
+          <div class="req-row" data-stage="${stage}" data-idx="${i}">
+            <div class="req-row-top">
+              <select class="form-select req-method" style="font-family:var(--font-mono); font-size:0.82rem;">
+                ${['POST', 'GET', 'PUT', 'PATCH', 'DELETE'].map(m => `<option ${r.method === m ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+              <input class="form-control mono req-url" type="text" placeholder="https://..." value="${esc(r.url)}">
+              <button type="button" class="btn btn-secondary btn-sm req-toggle-extra">Body</button>
+              <button type="button" class="icon-btn req-del-btn" title="Remove">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            <div class="req-extra">
+              <input class="form-control mono req-headers" type="text" placeholder="Headers (optional)" value="${esc(r.headers)}">
+              <textarea class="form-textarea mono req-body" placeholder='JSON body (optional)'>${esc(r.body)}</textarea>
+            </div>
+          </div>`).join('');
+      }
+      function collectReqs() {
+        for (const st of ['notify', 'execute', 'clear']) {
+          document.querySelectorAll(`#req-list-${st} .req-row`).forEach((row, i) => {
+            if (!editorRequests[st][i]) return;
+            editorRequests[st][i].method = row.querySelector('.req-method').value;
+            editorRequests[st][i].url = row.querySelector('.req-url').value.trim();
+            editorRequests[st][i].headers = row.querySelector('.req-headers').value.trim();
+            editorRequests[st][i].body = row.querySelector('.req-body').value;
+          });
+        }
+      }
+      function openEditor(id = null) {
+        editingId = id;
+        const sw = id ? state.switches.find(s => s.id === id) : null;
+        document.getElementById('editor-title').textContent = sw ? sw.name : 'New Failsafe';
+        document.getElementById('btn-delete-in-modal').style.display = sw ? 'inline-flex' : 'none';
+        document.getElementById('cond-test-result').className = 'test-result';
+        setModalTab('general');
+
+        document.getElementById('fs-name').value = sw ? sw.name : '';
+        const dur = sw ? sw.durationSec : 1800;
+        document.getElementById('fs-duration-val').value = dur % 60 === 0 ? dur / 60 : dur;
+        document.getElementById('fs-duration-unit').value = dur % 60 === 0 ? 'minutes' : 'seconds';
+        document.getElementById('fs-enabled').checked = sw ? sw.enabled : true;
+
+        document.getElementById('fs-sched-enabled').checked = sw ? sw.schedule.enabled : true;
+        document.getElementById('fs-sched-time').value = sw ? sw.schedule.time : '12:30';
+        const days = sw ? sw.schedule.days : ['Sun'];
+        document.querySelectorAll('#fs-day-chips .chip-btn').forEach(b => b.classList.toggle('active', days.includes(b.dataset.day)));
+        document.getElementById('sched-fields').style.display = document.getElementById('fs-sched-enabled').checked ? 'flex' : 'none';
+
+        document.getElementById('fs-http-enabled').checked = sw ? sw.httpTrigger.enabled : true;
+        document.getElementById('fs-http-cancel-enabled').checked = sw ? sw.httpTrigger.allowCancel : true;
+        activeToken = sw ? sw.httpTrigger.token : tokenGen();
+        syncUrls(sw ? sw.id : 'new', activeToken);
+        document.getElementById('http-fields').style.display = document.getElementById('fs-http-enabled').checked ? 'flex' : 'none';
+
+        document.getElementById('fs-cond-enabled').checked = sw ? sw.condition.enabled : false;
+        document.getElementById('fs-cond-source').value = sw ? sw.condition.source : 'info';
+        document.getElementById('fs-cond-target').value = sw ? sw.condition.target : '';
+        document.getElementById('fs-cond-expr').value = sw ? sw.condition.expr : '';
+        document.getElementById('fs-cond-recheck').checked = sw ? sw.condition.recheck : true;
+        syncCondUI();
+
+        editorRequests = {
+          notify: sw ? sw.requests.notify.map(r => ({ ...r })) : [{ id: uid('r'), method: 'POST', url: '', headers: '', body: '' }],
+          execute: sw ? sw.requests.execute.map(r => ({ ...r })) : [{ id: uid('r'), method: 'POST', url: '', headers: '', body: '' }],
+          clear: sw ? sw.requests.clear.map(r => ({ ...r })) : []
+        };
+        renderReqList('notify'); renderReqList('execute'); renderReqList('clear');
+        elModal.classList.add('active');
+        elModal.setAttribute('aria-hidden', 'false');
+      }
+      function closeEditor() {
+        elModal.classList.remove('active');
+        elModal.setAttribute('aria-hidden', 'true');
+      }
+
+      // ================= EVENTS =================
+      setInterval(() => {
+        const now = Date.now();
+        let expired = false;
+        state.switches.forEach(sw => {
+          if (sw.runtime.status !== 'COUNTING') return;
+          const remain = (sw.runtime.expiresAt - now) / 1000;
+          if (remain <= 0) { executeExpired(sw); expired = true; return; }
+          const pct = Math.max(0, Math.min(100, (remain / sw.durationSec) * 100));
+          const clk = document.querySelector(`[data-clock-for="${sw.id}"]`);
+          const bar = document.querySelector(`[data-bar-for="${sw.id}"]`);
+          const panel = document.querySelector(`[data-countdown-id="${sw.id}"]`);
+          if (clk) clk.textContent = fmtClock(remain);
+          if (bar) bar.style.width = `${pct.toFixed(2)}%`;
+          if (panel) panel.classList.toggle('urgent', remain <= 300 || pct <= 20);
+        });
+        if (expired) renderAll();
+      }, 250);
+
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.getElementById('sidebar-overlay');
+      document.getElementById('btn-toggle-sidebar').addEventListener('click', () => sidebar.classList.toggle('collapsed'));
+      document.getElementById('btn-mobile-menu').addEventListener('click', () => { sidebar.classList.add('mobile-open'); overlay.classList.add('active'); });
+      overlay.addEventListener('click', () => { sidebar.classList.remove('mobile-open'); overlay.classList.remove('active'); });
+
+      document.querySelectorAll('.nav-link[data-page]').forEach(link => {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+          link.classList.add('active');
+          const p = link.dataset.page;
+          document.getElementById('breadcrumb-title').textContent = link.querySelector('.nav-text').textContent;
+          document.getElementById('page-failsafes').style.display = p === 'failsafes' ? 'flex' : 'none';
+          document.getElementById('page-other').style.display = p === 'failsafes' ? 'none' : 'flex';
+          document.getElementById('other-page-title').textContent = link.querySelector('.nav-text').textContent;
+          sidebar.classList.remove('mobile-open');
+          overlay.classList.remove('active');
+        });
+      });
+      document.getElementById('btn-back-to-failsafes').addEventListener('click', () => document.getElementById('nav-failsafes').click());
+
+      document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+        const html = document.documentElement;
+        const next = html.getAttribute('data-theme') === 'white' ? 'dark' : 'white';
+        html.setAttribute('data-theme', next);
+        document.getElementById('btn-theme-toggle').textContent = next === 'white' ? 'Dark' : 'Light';
+      });
+      document.getElementById('btn-reset-demo').addEventListener('click', () => {
+        state = createInitialState();
+        switchMainTab('switches');
+        renderAll();
+        showToast('Demo reset.');
+      });
+
+      function switchMainTab(tab) {
+        document.querySelectorAll('.view-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        elList.style.display = tab === 'switches' ? 'flex' : 'none';
+        document.getElementById('view-tab-history').style.display = tab === 'history' ? 'block' : 'none';
+      }
+      document.querySelectorAll('.view-tab').forEach(b => b.addEventListener('click', () => switchMainTab(b.dataset.tab)));
+
+      elHistory.addEventListener('click', (e) => {
+        const head = e.target.closest('.history-row-main');
+        if (head) head.parentElement.classList.toggle('open');
+      });
+
+      document.getElementById('btn-new-failsafe').addEventListener('click', () => openEditor(null));
+
+      elList.addEventListener('click', (e) => {
+        const el = e.target.closest('[data-action]');
+        if (!el || el.tagName === 'INPUT') return;
+        const { action, id } = el.dataset;
+        if (action === 'cancel') cancelSwitch(id);
+        else if (action === 'fast-forward') fastForwardSwitch(id);
+        else if (action === 'trigger') triggerSwitch(id);
+        else if (action === 'edit') openEditor(id);
+      });
+      elList.addEventListener('change', (e) => {
+        const input = e.target.closest('input[data-action="toggle-enabled"]');
+        if (!input) return;
+        const sw = state.switches.find(s => s.id === input.dataset.id);
+        if (!sw) return;
+        sw.enabled = input.checked;
+        renderAll();
+      });
+
+      document.getElementById('btn-close-editor').addEventListener('click', closeEditor);
+      document.getElementById('btn-cancel-editor').addEventListener('click', closeEditor);
+      document.getElementById('btn-delete-in-modal').addEventListener('click', () => editingId && deleteSwitch(editingId));
+      elModal.addEventListener('click', (e) => { if (e.target === elModal) closeEditor(); });
+      document.querySelectorAll('.modal-tab').forEach(t => t.addEventListener('click', () => setModalTab(t.dataset.mtab)));
+      document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+        const [v, u] = b.dataset.preset.split(':');
+        document.getElementById('fs-duration-val').value = v;
+        document.getElementById('fs-duration-unit').value = u;
+      }));
+      document.getElementById('fs-sched-enabled').addEventListener('change', (e) => { document.getElementById('sched-fields').style.display = e.target.checked ? 'flex' : 'none'; });
+      document.getElementById('fs-http-enabled').addEventListener('change', (e) => { document.getElementById('http-fields').style.display = e.target.checked ? 'flex' : 'none'; });
+      document.getElementById('fs-day-chips').addEventListener('click', (e) => { const b = e.target.closest('.chip-btn'); if (b) b.classList.toggle('active'); });
+      document.getElementById('btn-copy-trigger').addEventListener('click', () => { navigator.clipboard?.writeText(document.getElementById('fs-http-url').value).catch(() => {}); showToast('Copied trigger URL.'); });
+      document.getElementById('btn-regen-token').addEventListener('click', () => { activeToken = tokenGen(); syncUrls(editingId || 'new', activeToken); showToast('New token generated.'); });
+      document.getElementById('fs-cond-enabled').addEventListener('change', syncCondUI);
+      document.getElementById('fs-cond-source').addEventListener('change', syncCondUI);
+      document.getElementById('btn-test-condition').addEventListener('click', () => {
+        const box = document.getElementById('cond-test-result');
+        box.className = 'test-result show';
+        box.textContent = 'PASS (true) — simulated check';
+      });
+      document.querySelectorAll('[data-add-req]').forEach(b => b.addEventListener('click', () => {
+        collectReqs();
+        editorRequests[b.dataset.addReq].push({ id: uid('r'), method: 'POST', url: '', headers: '', body: '' });
+        renderReqList(b.dataset.addReq);
+      }));
+      document.querySelector('[data-mpanel="requests"]').addEventListener('click', (e) => {
+        const row = e.target.closest('.req-row');
+        if (!row) return;
+        if (e.target.closest('.req-toggle-extra')) row.classList.toggle('expanded');
+        else if (e.target.closest('.req-del-btn')) {
+          collectReqs();
+          editorRequests[row.dataset.stage].splice(Number(row.dataset.idx), 1);
+          renderReqList(row.dataset.stage);
+        }
+      });
+
+      document.getElementById('editor-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        collectReqs();
+        const name = document.getElementById('fs-name').value.trim();
+        if (!name) return setModalTab('general');
+        const val = Math.max(1, parseInt(document.getElementById('fs-duration-val').value, 10) || 30);
+        const durationSec = document.getElementById('fs-duration-unit').value === 'seconds' ? val : val * 60;
+        const payload = {
+          name,
+          enabled: document.getElementById('fs-enabled').checked,
+          durationSec,
+          schedule: {
+            enabled: document.getElementById('fs-sched-enabled').checked,
+            days: Array.from(document.querySelectorAll('#fs-day-chips .chip-btn.active')).map(b => b.dataset.day),
+            time: document.getElementById('fs-sched-time').value || '12:30'
+          },
+          httpTrigger: {
+            enabled: document.getElementById('fs-http-enabled').checked,
+            token: activeToken,
+            allowCancel: document.getElementById('fs-http-cancel-enabled').checked
+          },
+          condition: {
+            enabled: document.getElementById('fs-cond-enabled').checked,
+            source: document.getElementById('fs-cond-source').value,
+            target: document.getElementById('fs-cond-target').value.trim(),
+            expr: document.getElementById('fs-cond-expr').value.trim(),
+            recheck: document.getElementById('fs-cond-recheck').checked
+          },
+          requests: {
+            notify: editorRequests.notify.filter(r => r.url),
+            execute: editorRequests.execute.filter(r => r.url),
+            clear: editorRequests.clear.filter(r => r.url)
+          }
+        };
+        if (editingId) {
+          const i = state.switches.findIndex(s => s.id === editingId);
+          if (i !== -1) state.switches[i] = { ...state.switches[i], ...payload };
+          showToast(`Saved ${name}.`);
+        } else {
+          state.switches.push({ id: uid('fs'), ...payload, runtime: { status: 'ARMED', expiresAt: null, triggerSource: null } });
+          showToast(`Created ${name}.`);
+        }
+        closeEditor();
+        renderAll();
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
