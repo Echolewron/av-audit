@@ -33,6 +33,8 @@ let dbState = {
   sermon_submissions: [],
   remote_players: [],
   failsafes: [],
+  computers: [],
+  computer_uninstalls: [],
   settings: {
     retention_days: DEFAULT_LOG_RETENTION_DAYS
   }
@@ -126,6 +128,8 @@ function initDb() {
         sermon_submissions: Array.isArray(loaded.sermon_submissions) ? loaded.sermon_submissions : [],
         remote_players: Array.isArray(loaded.remote_players) ? loaded.remote_players : [],
         failsafes: Array.isArray(loaded.failsafes) ? loaded.failsafes : [],
+        computers: Array.isArray(loaded.computers) ? loaded.computers : [],
+        computer_uninstalls: Array.isArray(loaded.computer_uninstalls) ? loaded.computer_uninstalls : [],
         settings: Object.assign({ retention_days: DEFAULT_LOG_RETENTION_DAYS }, loaded.settings || {})
       };
       console.log(`Database loaded: ${dbState.users.length} users, ${dbState.roles.length} roles, ${dbState.dashboards.length} dashboards`);
@@ -956,6 +960,77 @@ const db = {
       const [removed] = dbState.failsafes.splice(index, 1);
       saveDb();
       return removed;
+    }
+  },
+  computers: {
+    findAll: () => {
+      return Array.isArray(dbState.computers) ? [...dbState.computers] : [];
+    },
+    findById: (id) => {
+      if (!Array.isArray(dbState.computers)) return null;
+      return dbState.computers.find(c => c.id === id) || null;
+    },
+    create: (data) => {
+      if (!Array.isArray(dbState.computers)) dbState.computers = [];
+      const item = {
+        ...data,
+        id: data.id || `pc_${generateShortId(7)}`,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      dbState.computers.push(item);
+      saveDb();
+      return item;
+    },
+    update: (id, updates = {}) => {
+      if (!Array.isArray(dbState.computers)) return null;
+      const index = dbState.computers.findIndex(c => c.id === id);
+      if (index === -1) return null;
+      const updated = {
+        ...dbState.computers[index],
+        ...updates,
+        id,
+        updated_at: new Date().toISOString()
+      };
+      dbState.computers[index] = updated;
+      saveDb();
+      return updated;
+    },
+    delete: (id) => {
+      if (!Array.isArray(dbState.computers)) return false;
+      const index = dbState.computers.findIndex(c => c.id === id);
+      if (index === -1) return false;
+      const [removed] = dbState.computers.splice(index, 1);
+      saveDb();
+      return removed;
+    }
+  },
+  computerUninstalls: {
+    add: (computerId, tokenHash) => {
+      if (!Array.isArray(dbState.computer_uninstalls)) dbState.computer_uninstalls = [];
+      dbState.computer_uninstalls = dbState.computer_uninstalls.filter(e => e.computerId !== computerId);
+      dbState.computer_uninstalls.push({
+        computerId,
+        tokenHash,
+        created_at: new Date().toISOString()
+      });
+      saveDb();
+    },
+    has: (computerId, tokenHash) => {
+      if (!Array.isArray(dbState.computer_uninstalls)) return false;
+      return dbState.computer_uninstalls.some(
+        e => e.computerId === computerId && e.tokenHash === tokenHash
+      );
+    },
+    consume: (computerId, tokenHash) => {
+      if (!Array.isArray(dbState.computer_uninstalls)) return false;
+      const idx = dbState.computer_uninstalls.findIndex(
+        e => e.computerId === computerId && e.tokenHash === tokenHash
+      );
+      if (idx === -1) return false;
+      dbState.computer_uninstalls.splice(idx, 1);
+      saveDb();
+      return true;
     }
   }
 };

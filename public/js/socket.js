@@ -117,6 +117,14 @@ const socketClient = {
     this.socket.on('failsafes_updated', (data) => {
       window.dispatchEvent(new CustomEvent('socket_failsafes_updated', { detail: data }));
     });
+
+    this.socket.on('computers_updated', (data) => {
+      window.dispatchEvent(new CustomEvent('socket_computers_updated', { detail: data }));
+    });
+
+    this.socket.on('computer_preview', (data) => {
+      window.dispatchEvent(new CustomEvent('socket_computer_preview', { detail: data }));
+    });
   },
 
   joinChecklist(checklistId) {

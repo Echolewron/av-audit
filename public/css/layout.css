@@ -186,6 +186,9 @@
 .nav-item[data-nav="failsafes"] .nav-icon svg {
   stroke: #f87171; /* 🛡️ Coral / Red */
 }
+.nav-item[data-nav="computers"] .nav-icon svg {
+  stroke: #60a5fa; /* 🖥️ Blue */
+}
 .nav-item[data-nav="roles"] .nav-icon svg {
   stroke: #fbbf24; /* 🛡️ Gold / Amber */
 }
@@ -208,6 +211,9 @@
 }
 [data-theme="white"] .nav-item[data-nav="failsafes"] .nav-icon svg {
   stroke: #dc2626; /* Rich Red */
+}
+[data-theme="white"] .nav-item[data-nav="computers"] .nav-icon svg {
+  stroke: #0284c7; /* Rich Blue */
 }
 [data-theme="white"] .nav-item[data-nav="roles"] .nav-icon svg {
   stroke: #d97706; /* Rich Amber Gold */

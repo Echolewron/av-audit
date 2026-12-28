@@ -23,9 +23,11 @@ const infoRoutes = require('./src/routes/infoRoutes');
 const updateRoutes = require('./src/routes/updateRoutes');
 const remotePlayerRoutes = require('./src/routes/remotePlayerRoutes');
 const { failsafeRoutes, failsafeWebhookRoutes } = require('./src/routes/failsafeRoutes');
+const { computerRoutes, computerExternalRoutes } = require('./src/routes/computerRoutes');
 const checklistService = require('./src/services/checklistService');
 const dashboardAutomationService = require('./src/services/dashboardAutomationService');
 const failsafeService = require('./src/services/failsafeService');
+const computerService = require('./src/services/computerService');
 
 const app = express();
 app.set('trust proxy', true);
@@ -46,6 +48,7 @@ app.set('io', io);
 setupSocketHandler(io);
 dashboardAutomationService.init(io);
 failsafeService.init(io);
+computerService.init(io);
 
 // Express Middleware
 app.use(express.json({ limit: '2mb' }));
@@ -85,6 +88,8 @@ app.use('/api/sermons', sermonRoutes);
 app.use('/api/remote-players', remotePlayerRoutes);
 app.use('/api/failsafes', failsafeRoutes);
 app.use('/api/failsafe', failsafeWebhookRoutes);
+app.use('/api/computers', computerRoutes);
+app.use('/api/computer', computerExternalRoutes);
 app.use('/api/system/update', updateRoutes);
 
 const fs = require('fs');

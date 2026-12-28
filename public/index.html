@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="/css/sermon-sender.css?v=6.6">
   <link rel="stylesheet" href="/css/remote-player.css?v=1.1">
   <link rel="stylesheet" href="/css/failsafes.css?v=1.0">
+  <link rel="stylesheet" href="/css/computers.css?v=1.0">
   <script>
     (function () {
       try {
@@ -368,6 +369,19 @@
               </svg>
             </span>
             <span class="nav-text">Remote Player</span>
+          </a>
+        </li>
+        <li class="nav-item" data-nav="computers">
+          <a class="nav-link" data-view="computers" data-title="Computers" id="nav-computers">
+            <span class="nav-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.5" y="3.5" width="19" height="13" rx="2" />
+                <path d="M8 20.5h8M12 16.5v4" />
+              </svg>
+            </span>
+            <span class="nav-text">Computers</span>
+            <span class="badge nav-badge" id="badge-pending-computers" style="display:none;">0</span>
           </a>
         </li>
         <li class="nav-item" data-nav="checklists">
@@ -955,6 +969,11 @@
         <!-- ================= VIEW: FAILSAFES ================= -->
         <section class="view-section" id="view-failsafes">
           <!-- Rendered dynamically by failsafesView.js -->
+        </section>
+
+        <!-- ================= VIEW: COMPUTERS ================= -->
+        <section class="view-section" id="view-computers">
+          <!-- Rendered dynamically by computersView.js -->
         </section>
 
         <!-- ================= VIEW 2: CHECKLIST EXECUTION VIEW ================= -->
@@ -2597,6 +2616,7 @@
   <script src="/js/views/auditView.js?v=6.6"></script>
   <script src="/js/views/remotePlayerView.js?v=1.1"></script>
   <script src="/js/views/failsafesView.js?v=1.0"></script>
+  <script src="/js/views/computersView.js?v=1.0"></script>
   <script src="/js/app.js?v=6.7"></script>
 </body>
 

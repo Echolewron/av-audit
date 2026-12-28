@@ -181,6 +181,21 @@ const api = {
     trigger: (id, payload = {}) => api.request(`/api/failsafes/${encodeURIComponent(id)}/trigger`, { method: 'POST', body: payload }),
     cancel: (id) => api.request(`/api/failsafes/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
     testCondition: (data) => api.request('/api/failsafes/test-condition', { method: 'POST', body: data })
+  },
+
+  // Computers
+  computers: {
+    getAll: (preview = false) => api.request(`/api/computers${preview ? '?preview=1' : ''}`),
+    getPendingCount: () => api.request('/api/computers/pending-count'),
+    get: (id) => api.request(`/api/computers/${encodeURIComponent(id)}`),
+    create: (data) => api.request('/api/computers', { method: 'POST', body: data }),
+    update: (id, data) => api.request(`/api/computers/${encodeURIComponent(id)}`, { method: 'PUT', body: data }),
+    delete: (id) => api.request(`/api/computers/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    generatePairCode: (id) => api.request(id ? `/api/computers/${encodeURIComponent(id)}/pair-code` : '/api/computers/pair-code', { method: 'POST' }),
+    regenerateToken: (id) => api.request(`/api/computers/${encodeURIComponent(id)}/regenerate-token`, { method: 'POST' }),
+    powerOn: (id) => api.request(`/api/computers/${encodeURIComponent(id)}/on`, { method: 'POST' }),
+    shutdown: (id) => api.request(`/api/computers/${encodeURIComponent(id)}/off`, { method: 'POST' }),
+    cancel: (id) => api.request(`/api/computers/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
   }
 };
 

@@ -29,6 +29,7 @@ const app = {
     auditView.init();
     if (window.sermonSenderView) sermonSenderView.init();
     if (window.failsafesView) failsafesView.init();
+    if (window.computersView) computersView.init();
     if (window.updateView) updateView.init();
 
     // Initialize sockets
@@ -84,6 +85,8 @@ const app = {
         if (this.currentView === 'remote-player' && window.remotePlayerView) remotePlayerView.render();
         if (this.currentView === 'failsafes' && window.failsafesView) failsafesView.loadFailsafes();
         if (window.failsafesView) failsafesView.refreshBadge();
+        if (this.currentView === 'computers' && window.computersView) computersView.loadComputers(false);
+        if (window.computersView) computersView.refreshBadge();
         if (this.currentView === 'roles') rolesView.loadRoles();
         if (this.currentView === 'accounts') accountsView.loadAccounts();
         if (this.currentView === 'audit') auditView.loadAuditLogs();
@@ -413,6 +416,8 @@ const app = {
         return this.hasPermission('checklists', 'access_nav') || this.hasPermission('checklists', 'view_active');
       case 'failsafes':
         return this.hasPermission('failsafes', 'access_nav');
+      case 'computers':
+        return this.hasPermission('computers', 'access_nav');
       case 'roles':
         return this.hasPermission('roles', 'access_nav') || this.hasPermission('roles', 'manage_roles');
       case 'accounts':
@@ -433,6 +438,7 @@ const app = {
       'remote-player': this.hasPermission('remote_player', 'access_nav'),
       checklists: this.hasPermission('checklists', 'access_nav') || this.hasPermission('checklists', 'view_active'),
       failsafes: this.hasPermission('failsafes', 'access_nav'),
+      computers: this.hasPermission('computers', 'access_nav'),
       roles: this.hasPermission('roles', 'access_nav') || this.hasPermission('roles', 'manage_roles'),
       accounts: this.hasPermission('accounts', 'access_nav') || this.hasPermission('accounts', 'view_users') || this.hasPermission('accounts', 'admit_pending'),
       audit: this.hasPermission('audit', 'access_nav')
@@ -456,6 +462,10 @@ const app = {
     if (window.failsafesView && typeof window.failsafesView.refreshBadge === 'function') {
       window.failsafesView.refreshBadge();
     }
+
+    if (window.computersView && typeof window.computersView.refreshBadge === 'function') {
+      window.computersView.refreshBadge();
+    }
   },
 
   showPendingView(user) {
@@ -478,6 +488,10 @@ const app = {
     if (!this.isViewAllowed(viewName)) {
       helpers.showToast('You do not have permission to access this page.', 'error');
       return;
+    }
+
+    if (this.currentView === 'computers' && viewName !== 'computers' && window.computersView) {
+      computersView.stopTimers();
     }
 
     this.currentView = viewName;
@@ -526,6 +540,12 @@ const app = {
         if (breadcrumb) breadcrumb.textContent = 'Failsafes';
         if (window.failsafesView && typeof window.failsafesView.loadFailsafes === 'function') {
           failsafesView.loadFailsafes();
+        }
+        break;
+      case 'computers':
+        if (breadcrumb) breadcrumb.textContent = 'Computers';
+        if (window.computersView && typeof window.computersView.loadComputers === 'function') {
+          computersView.loadComputers();
         }
         break;
       case 'execution':

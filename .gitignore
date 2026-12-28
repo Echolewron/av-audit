@@ -12,3 +12,4 @@ data/av_audit_db.json
 Thumbs.db
 Update Requirement Document.md
 updateversion*
+agent/rust/target

@@ -42,6 +42,10 @@ const PERMISSION_REGISTRY = {
     'access_nav',
     'manage'
   ],
+  computers: [
+    'access_nav',
+    'manage'
+  ],
   system: [
     'manage_updates'
   ]
@@ -70,6 +74,14 @@ const PERMISSION_METADATA = {
     permissions: {
       access_nav: { label: 'Access & Cancel Failsafes', description: 'Show Failsafes in navigation, view active countdowns, and cancel triggers' },
       manage: { label: 'Manage Failsafes', description: 'Create, edit, delete, toggle, and manually trigger failsafes' }
+    }
+  },
+  computers: {
+    label: 'Computers',
+    description: 'Remote power control via Tasmota plugs, graceful Windows shutdown, and on-demand screen previews',
+    permissions: {
+      access_nav: { label: 'Access Computers', description: 'Show Computers in navigation, view previews, turn on, shut down, and cancel shutdowns' },
+      manage: { label: 'Manage Computers', description: 'Add, edit, pair, delete computers, toggle protection, and manage HTTP API access' }
     }
   },
   sermon_sender: {

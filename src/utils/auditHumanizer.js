@@ -290,6 +290,44 @@ function humanizeAuditLog(log, dbState = null) {
       break;
     }
 
+    // 🖥️ COMPUTERS & POWER CONTROL
+    case 'COMPUTER_CREATED':
+      action = 'Added Computer';
+      summary = `Added computer "${getString('name') || 'Computer'}".`;
+      break;
+    case 'COMPUTER_UPDATED':
+      action = 'Updated Computer';
+      summary = `Updated configuration for "${getString('name') || 'Computer'}".`;
+      break;
+    case 'COMPUTER_DELETED':
+      action = 'Removed Computer';
+      summary = `Removed computer "${getString('name') || 'Computer'}".`;
+      break;
+    case 'COMPUTER_PAIRED':
+      action = 'Paired PC Agent';
+      summary = `Windows agent paired with "${getString('name') || 'Computer'}".`;
+      break;
+    case 'COMPUTER_POWER_ON':
+      action = 'Powered On PC';
+      summary = `Sent Tasmota power cycle to "${getString('name') || 'Computer'}" (${getString('source') || 'UI'}).`;
+      break;
+    case 'COMPUTER_SHUTDOWN_REQUESTED':
+      action = 'Requested Shutdown';
+      summary = `Sent 1-minute shutdown warning to "${getString('name') || 'Computer'}" (${getString('source') || 'UI'}).`;
+      break;
+    case 'COMPUTER_SHUTDOWN_CANCELED':
+      action = 'Canceled Shutdown';
+      summary = `Canceled pending shutdown for "${getString('name') || 'Computer'}" (${getString('source') || 'UI'}).`;
+      break;
+    case 'COMPUTER_SHUTDOWN_COMPLETED':
+      action = 'PC Shutting Down';
+      summary = `Countdown expired; OS shutdown executed for "${getString('name') || 'Computer'}".`;
+      break;
+    case 'COMPUTER_TOKEN_REGENERATED':
+      action = 'Rotated API Token';
+      summary = `Regenerated HTTP API token for "${getString('name') || 'Computer'}".`;
+      break;
+
     // ⚙️ AUDIT SYSTEM
     case 'RETENTION_CONFIG_UPDATED':
       action = 'Updated Retention';

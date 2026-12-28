@@ -2,6 +2,7 @@ const { parse } = require('cookie');
 const { db } = require('../db/database');
 const { SESSION_COOKIE_NAME } = require('../config/config');
 const remotePlayerService = require('../services/remotePlayerService');
+const computerService = require('../services/computerService');
 const { hasPermission } = require('../config/permissions');
 
 // In-memory presence map: checklistId -> Map(socketId -> username)
@@ -137,12 +138,21 @@ function setupSocketHandler(io) {
       }
     });
 
+    // --- Computers On-Demand Preview Watcher ---
+    socket.on('computers:watch_preview', ({ active } = {}) => {
+      if (!socket.user) return;
+      const allowed = socket.user.isAdmin || hasPermission(socket.user.permissions, 'computers', 'access_nav', socket.user.isAdmin);
+      if (!allowed) return;
+      computerService.markPreviewWatcher(`sock:${socket.id}`, Boolean(active));
+    });
+
     // Disconnect cleanup
     socket.on('disconnect', () => {
       if (currentChecklistRoom) {
         removeViewer(currentChecklistRoom, socket.id, io);
       }
       remotePlayerService.handlePlayerDisconnect(socket);
+      computerService.markPreviewWatcher(`sock:${socket.id}`, false);
     });
   });
 
