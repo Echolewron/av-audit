@@ -161,6 +161,8 @@ fn heartbeat_loop(hwnd_raw: isize) {
                 active_window: active_win,
                 username: capture::get_current_username(),
                 hostname: capture::get_hostname(),
+                agent_version: "1.1.0".to_string(),
+                shutdown_ack_id: None,
             };
 
             if let Ok(json) = serde_json::to_string(&req) {

@@ -25,11 +25,17 @@ pub struct HeartbeatRequest {
     pub active_window: String,
     pub username: String,
     pub hostname: String,
+    #[serde(default)]
+    pub agent_version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shutdown_ack_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentCommand {
+    #[serde(default)]
+    pub id: Option<String>,
     #[serde(rename = "type")]
     pub kind: String,
     #[serde(default)]
@@ -49,6 +55,8 @@ pub struct HeartbeatResponse {
     pub commands: Vec<AgentCommand>,
     #[serde(default)]
     pub shutdown_active: bool,
+    #[serde(default)]
+    pub shutdown_id: String,
     #[serde(default)]
     pub shutdown_remaining_seconds: i32,
     #[serde(default)]

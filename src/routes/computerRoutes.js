@@ -110,6 +110,19 @@ router.post('/agent/shutting-down', requireAgentAuth, (req, res) => {
   }
 });
 
+router.post('/agent/shutdown-error', requireAgentAuth, (req, res) => {
+  try {
+    const result = computerService.handleAgentShutdownError(
+      req.agentComputer,
+      req.body?.error || req.body?.message || '',
+      getClientIp(req)
+    );
+    res.json({ success: true, ...result });
+  } catch (err) {
+    sendError(res, err, 'SHUTDOWN_ERROR_LOG_FAILED');
+  }
+});
+
 router.post('/agent/uninstall', requireAgentAuth, (req, res) => {
   try {
     const result = computerService.handleAgentUninstall(req.agentComputer, getClientIp(req));

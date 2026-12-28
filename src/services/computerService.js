@@ -5,6 +5,8 @@ const { db } = require('../db/database');
 
 const HEARTBEAT_TIMEOUT_MS = 15000;
 const SHUTDOWN_COUNTDOWN_SECONDS = 60;
+const RETRY_COUNTDOWN_SECONDS = 10;
+const MAX_SHUTDOWN_ATTEMPTS = 5;
 const STARTING_TIMEOUT_MS = 90000;
 const PAIR_CODE_TTL_MS = 5 * 60 * 1000;
 const PREVIEW_WATCH_TTL_MS = 15000;
@@ -217,7 +219,9 @@ class ComputerService {
           ignoreHeartbeatsUntil: now + 20000,
           timeoutAt: now + 45000,
           requestedBy: info.requestedBy,
-          source: info.source
+          source: info.source,
+          attempt: info.attempt || 1,
+          maxAttempts: info.maxAttempts || MAX_SHUTDOWN_ATTEMPTS
         };
         rt.lastSeenMs = 0;
         rt._wasOnline = false;
@@ -227,7 +231,13 @@ class ComputerService {
           username: info.requestedBy || 'System',
           actionType: 'SETTINGS',
           actionName: 'COMPUTER_SHUTDOWN_COMPLETED',
-          details: { computerId: pc.id, name: pc.name, source: info.source },
+          details: {
+            computerId: pc.id,
+            name: pc.name,
+            source: info.source,
+            attempt: info.attempt || 1,
+            maxAttempts: info.maxAttempts || MAX_SHUTDOWN_ATTEMPTS
+          },
           ipAddress: ''
         });
         changed = true;
@@ -239,10 +249,19 @@ class ComputerService {
         const timedOut = now >= rt.poweringOff.timeoutAt;
         const silent = rt.lastSeenMs === 0 || (now - rt.lastSeenMs) >= 8000;
         if (timedOut || (pastIgnore && silent)) {
+          const info = rt.poweringOff;
           rt.poweringOff = null;
           rt.lastSeenMs = 0;
           rt._wasOnline = false;
           this.previews.delete(pc.id);
+          db.audit.log({
+            userId: null,
+            username: info.requestedBy || 'System',
+            actionType: 'SETTINGS',
+            actionName: 'COMPUTER_SHUTDOWN_CONFIRMED',
+            details: { computerId: pc.id, name: pc.name, source: info.source },
+            ipAddress: ''
+          });
           changed = true;
         }
       }
@@ -305,8 +324,16 @@ class ComputerService {
         expiresAt: rt.shutdown.expiresAt,
         remainingSeconds: Math.max(0, Math.ceil((rt.shutdown.expiresAt - now) / 1000)),
         requestedBy: rt.shutdown.requestedBy,
-        source: rt.shutdown.source
+        source: rt.shutdown.source,
+        attempt: rt.shutdown.attempt || 1,
+        maxAttempts: rt.shutdown.maxAttempts || MAX_SHUTDOWN_ATTEMPTS,
+        countdownSeconds: rt.shutdown.countdownSeconds || SHUTDOWN_COUNTDOWN_SECONDS
       } : null,
+      poweringOff: rt.poweringOff && now < rt.poweringOff.timeoutAt ? {
+        attempt: rt.poweringOff.attempt || 1,
+        maxAttempts: rt.poweringOff.maxAttempts || MAX_SHUTDOWN_ATTEMPTS
+      } : null,
+      lastShutdownError: rt.lastShutdownError || null,
       starting: rt.starting && now < rt.starting.timeoutAt ? {
         startedAt: rt.starting.startedAt,
         timeoutAt: rt.starting.timeoutAt,
@@ -716,23 +743,12 @@ class ComputerService {
 
     const now = Date.now();
     const actorLabel = actingUser ? actingUser.username : 'HTTP API';
-    const expiresAt = now + (SHUTDOWN_COUNTDOWN_SECONDS * 1000);
-
-    rt.shutdown = {
-      requestedAt: new Date(now).toISOString(),
-      expiresAt,
-      requestedBy: actorLabel,
-      source
-    };
-
-    // Replace any queued cancel/shutdown commands
-    rt.pendingCommands = rt.pendingCommands.filter(c => c.type !== 'shutdown' && c.type !== 'cancel_shutdown');
-    rt.pendingCommands.push({
-      id: `cmd_${Date.now()}`,
-      type: 'shutdown',
+    this._scheduleShutdownAttempt(pc, rt, {
+      attempt: 1,
       countdownSeconds: SHUTDOWN_COUNTDOWN_SECONDS,
-      expiresAt,
-      requestedBy: actorLabel
+      requestedBy: actorLabel,
+      source,
+      now
     });
 
     db.audit.log({
@@ -740,12 +756,109 @@ class ComputerService {
       username: actorLabel,
       actionType: 'SETTINGS',
       actionName: 'COMPUTER_SHUTDOWN_REQUESTED',
-      details: { computerId: pc.id, name: pc.name, source, countdownSeconds: SHUTDOWN_COUNTDOWN_SECONDS },
+      details: {
+        computerId: pc.id,
+        name: pc.name,
+        source,
+        countdownSeconds: SHUTDOWN_COUNTDOWN_SECONDS,
+        attempt: 1,
+        maxAttempts: MAX_SHUTDOWN_ATTEMPTS
+      },
       ipAddress
     });
 
     if (!_skipBroadcast) this.broadcastUpdate();
     return this.serialize(pc, false);
+  }
+
+  _scheduleShutdownAttempt(pc, rt, { attempt, countdownSeconds, requestedBy, source, now = Date.now() }) {
+    const expiresAt = now + (countdownSeconds * 1000);
+    const shutdownId = `sd_${now}_${crypto.randomBytes(3).toString('hex')}`;
+
+    rt.shutdown = {
+      id: shutdownId,
+      requestedAt: new Date(now).toISOString(),
+      expiresAt,
+      requestedBy,
+      source,
+      attempt,
+      maxAttempts: MAX_SHUTDOWN_ATTEMPTS,
+      countdownSeconds,
+      ackedByService: false,
+      lastDeliveredAt: 0,
+      deliveryCount: 0
+    };
+    rt.poweringOff = null;
+    if (attempt === 1) {
+      rt.lastShutdownError = null;
+    }
+
+    rt.pendingCommands = rt.pendingCommands.filter(c => c.type !== 'shutdown' && c.type !== 'cancel_shutdown');
+    rt.pendingCommands.push({
+      id: shutdownId,
+      type: 'shutdown',
+      countdownSeconds,
+      expiresAt,
+      requestedBy
+    });
+  }
+
+  _maybeRetryShutdown(pc, rt, info, reason, ipAddress = '') {
+    const prevAttempt = info?.attempt || 1;
+    const maxAttempts = info?.maxAttempts || MAX_SHUTDOWN_ATTEMPTS;
+
+    // Never retry a manual OS shutdown or a PC that was since marked protected
+    if (!info || info.source === 'OS_SHUTDOWN' || pc.protected) {
+      rt.poweringOff = null;
+      return false;
+    }
+
+    if (prevAttempt < maxAttempts) {
+      const nextAttempt = prevAttempt + 1;
+      this._scheduleShutdownAttempt(pc, rt, {
+        attempt: nextAttempt,
+        countdownSeconds: RETRY_COUNTDOWN_SECONDS,
+        requestedBy: info.requestedBy || 'System',
+        source: info.source || 'UI'
+      });
+      db.audit.log({
+        userId: null,
+        username: info.requestedBy || 'System',
+        actionType: 'SETTINGS',
+        actionName: 'COMPUTER_SHUTDOWN_RETRY',
+        details: {
+          computerId: pc.id,
+          name: pc.name,
+          source: info.source,
+          attempt: nextAttempt,
+          maxAttempts,
+          reason
+        },
+        ipAddress
+      });
+      this.broadcastUpdate();
+      return true;
+    }
+
+    rt.poweringOff = null;
+    rt.shutdown = null;
+    rt.lastShutdownError = `Failed after ${maxAttempts} attempts — computer stayed online.`;
+    db.audit.log({
+      userId: null,
+      username: info.requestedBy || 'System',
+      actionType: 'SETTINGS',
+      actionName: 'COMPUTER_SHUTDOWN_ABORTED',
+      details: {
+        computerId: pc.id,
+        name: pc.name,
+        source: info.source,
+        attempts: maxAttempts,
+        reason
+      },
+      ipAddress
+    });
+    this.broadcastUpdate();
+    return false;
   }
 
   requestShutdownIdle({ actingUser = null, source = 'UI', ipAddress = '' } = {}) {
@@ -933,8 +1046,12 @@ class ComputerService {
       };
     }
     if (rt.poweringOff && now >= rt.poweringOff.ignoreHeartbeatsUntil) {
-      // Agent is still alive well past shutdown — Windows likely aborted shutdown or rebooted back up
+      // Agent is still alive well past shutdown — auto-retry up to MAX_SHUTDOWN_ATTEMPTS (5)
+      const info = rt.poweringOff;
       rt.poweringOff = null;
+      rt.lastSeenMs = now;
+      rt._wasOnline = true;
+      this._maybeRetryShutdown(pc, rt, info, 'Computer stayed online after countdown');
     }
 
     // Prefer user-session heartbeats over Session-0 system heartbeats when both are running
@@ -972,13 +1089,49 @@ class ComputerService {
       });
     }
 
+    // Track agent version & shutdown acknowledgment from SYSTEM service
+    if (incomingRole === 'system') {
+      if (payload.agentVersion) {
+        rt.agentVersion = String(payload.agentVersion).slice(0, 32);
+      }
+      if (rt.shutdown && payload.shutdownAckId && payload.shutdownAckId === rt.shutdown.id) {
+        rt.shutdown.ackedByService = true;
+      }
+    }
+
     // IMPORTANT: Only drain pendingCommands for the privileged SYSTEM service!
     // The user-session --ui helper syncs its popup from shutdownActive/shutdownRemainingSeconds
     // and cannot execute OS shutdown itself — letting --ui drain the queue stole shutdown
     // commands from --service roughly half the time!
-    const commands = incomingRole === 'system' && rt.pendingCommands.length > 0
+    let commands = incomingRole === 'system' && rt.pendingCommands.length > 0
       ? rt.pendingCommands.splice(0, rt.pendingCommands.length)
       : [];
+
+    // At-least-once shutdown delivery over lossy Wi-Fi / tunnels:
+    // Re-send active shutdown until the service acks shutdownId (new agents)
+    // or up to 3 times spaced 5s apart (legacy 0.3.0 agents without ack).
+    if (incomingRole === 'system' && rt.shutdown && now < rt.shutdown.expiresAt) {
+      const hasShutdown = commands.some(c => c.type === 'shutdown');
+      const remaining = Math.max(1, Math.ceil((rt.shutdown.expiresAt - now) / 1000));
+      if (hasShutdown) {
+        rt.shutdown.lastDeliveredAt = now;
+        rt.shutdown.deliveryCount = (rt.shutdown.deliveryCount || 0) + 1;
+      } else if (
+        !rt.shutdown.ackedByService
+        && (rt.shutdown.deliveryCount || 0) < 3
+        && (now - (rt.shutdown.lastDeliveredAt || 0)) >= 5000
+      ) {
+        commands = [{
+          id: rt.shutdown.id,
+          type: 'shutdown',
+          countdownSeconds: remaining,
+          expiresAt: rt.shutdown.expiresAt,
+          requestedBy: rt.shutdown.requestedBy
+        }];
+        rt.shutdown.lastDeliveredAt = now;
+        rt.shutdown.deliveryCount = (rt.shutdown.deliveryCount || 0) + 1;
+      }
+    }
 
     if (!prevWasOnline || prevState !== rt.desktopState) {
       this.broadcastUpdate();
@@ -998,6 +1151,7 @@ class ComputerService {
       previewIntervalSeconds: 5,
       commands,
       shutdownActive: Boolean(rt.shutdown && now < rt.shutdown.expiresAt),
+      shutdownId: rt.shutdown && now < rt.shutdown.expiresAt ? rt.shutdown.id : '',
       shutdownRemainingSeconds: rt.shutdown && now < rt.shutdown.expiresAt
         ? Math.max(0, Math.ceil((rt.shutdown.expiresAt - now) / 1000))
         : 0,
@@ -1025,17 +1179,47 @@ class ComputerService {
     return { ok: true, updatedAt };
   }
 
+  handleAgentShutdownError(pc, message = '', ipAddress = '') {
+    const rt = this._getRuntime(pc.id);
+    const cleanMsg = String(message || 'Windows rejected shutdown command.').slice(0, 300);
+    const activeInfo = rt.poweringOff || rt.shutdown;
+    rt.lastShutdownError = cleanMsg;
+    rt.shutdown = null;
+    rt.poweringOff = null;
+    db.audit.log({
+      userId: null,
+      username: 'PC Agent',
+      actionType: 'SETTINGS',
+      actionName: 'COMPUTER_SHUTDOWN_FAILED',
+      details: {
+        computerId: pc.id,
+        name: pc.name,
+        error: cleanMsg,
+        attempt: activeInfo?.attempt || 1,
+        maxAttempts: activeInfo?.maxAttempts || MAX_SHUTDOWN_ATTEMPTS
+      },
+      ipAddress
+    });
+    if (!this._maybeRetryShutdown(pc, rt, activeInfo, cleanMsg, ipAddress)) {
+      this.broadcastUpdate();
+    }
+    return { ok: true };
+  }
+
   handleAgentShuttingDown(pc) {
     const now = Date.now();
     const rt = this._getRuntime(pc.id);
+    const prior = rt.shutdown || rt.poweringOff;
     rt.shutdown = null;
     rt.starting = null;
     rt.poweringOff = {
       startedAt: now,
       ignoreHeartbeatsUntil: now + 20000,
       timeoutAt: now + 45000,
-      requestedBy: 'Windows',
-      source: 'OS_SHUTDOWN'
+      requestedBy: prior?.requestedBy || 'Windows',
+      source: prior?.source || 'OS_SHUTDOWN',
+      attempt: prior?.attempt || 1,
+      maxAttempts: prior?.maxAttempts || MAX_SHUTDOWN_ATTEMPTS
     };
     rt.lastSeenMs = 0;
     rt._wasOnline = false;

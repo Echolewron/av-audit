@@ -554,6 +554,23 @@ fn report_status(state: SERVICE_STATUS_CURRENT_STATE, controls: u32, wait_hint: 
     }
 }
 
+fn notify_server_shutdown_error(msg: &str) {
+    if let Some(cfg) = config::load_config() {
+        let headers = [
+            ("x-computer-id", cfg.computer_id.as_str()),
+            ("x-agent-token", cfg.agent_token.as_str()),
+        ];
+        let body = serde_json::json!({ "error": msg }).to_string();
+        let _ = http::post_json(
+            &cfg.server_url,
+            "/api/computers/agent/shutdown-error",
+            &body,
+            &headers,
+            3000,
+        );
+    }
+}
+
 fn notify_server_shutting_down() {
     if let Some(cfg) = config::load_config() {
         let headers = [
@@ -607,6 +624,9 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
     let mut ui_proc: Option<(u32, isize)> = None;
     let mut shutdown_deadline: Option<Instant> = None;
     let mut shutdown_fired = false;
+    let mut shutdown_fired_at: Option<Instant> = None;
+    let mut shutdown_fallback_used = false;
+    let mut current_shutdown_id: Option<String> = None;
     let mut last_hb = Instant::now() - Duration::from_secs(10);
 
     while !SERVICE_STOPPING.load(Ordering::SeqCst) {
@@ -616,9 +636,13 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
         // 2. Check instant local cancel event (from --ui Cancel Shutdown button)
         if let Some(ev) = cancel_ev {
             if WaitForSingleObject(ev, 0) == WAIT_OBJECT_0 {
-                if shutdown_deadline.is_some() {
+                if shutdown_deadline.is_some() || shutdown_fired {
                     config::log_line("service", "Shutdown canceled via local popup event");
                     shutdown_deadline = None;
+                    shutdown_fired = false;
+                    shutdown_fired_at = None;
+                    shutdown_fallback_used = false;
+                    current_shutdown_id = None;
                 }
                 let _ = ResetEvent(ev);
             }
@@ -630,8 +654,32 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
                 config::log_line("service", "Countdown expired — executing graceful OS shutdown");
                 shutdown_deadline = None;
                 shutdown_fired = true;
+                shutdown_fired_at = Some(Instant::now());
+                shutdown_fallback_used = false;
                 notify_server_shutting_down();
-                execute_graceful_shutdown();
+                if let Err(err) = execute_graceful_shutdown() {
+                    config::log_line("service", &format!("Primary shutdown failed: {} — running shutdown.exe fallback", err));
+                    shutdown_fallback_used = true;
+                    if let Err(ferr) = execute_fallback_shutdown() {
+                        let combined = format!("{} | fallback: {}", err, ferr);
+                        config::log_line("service", &format!("Fallback shutdown failed: {}", combined));
+                        notify_server_shutdown_error(&combined);
+                    }
+                }
+            }
+        }
+
+        // 3b. If Windows is STILL running 12s after InitiateSystemShutdownExW, force via shutdown.exe
+        if shutdown_fired && !shutdown_fallback_used {
+            if let Some(t) = shutdown_fired_at {
+                if t.elapsed() >= Duration::from_secs(12) {
+                    shutdown_fallback_used = true;
+                    config::log_line("service", "Still alive 12s after InitiateSystemShutdownExW — running shutdown.exe /s /f /t 0");
+                    if let Err(ferr) = execute_fallback_shutdown() {
+                        config::log_line("service", &format!("Fallback shutdown failed: {}", ferr));
+                        notify_server_shutdown_error(&format!("Fallback failed: {}", ferr));
+                    }
+                }
             }
         }
 
@@ -646,6 +694,8 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
                     active_window: String::new(),
                     username: String::new(),
                     hostname: capture::get_hostname(),
+                    agent_version: "1.1.0".to_string(),
+                    shutdown_ack_id: current_shutdown_id.clone(),
                 };
                 if let Ok(json) = serde_json::to_string(&req) {
                     let headers = [
@@ -671,16 +721,29 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
                                 }
                                 for cmd in hb.commands {
                                     if cmd.kind == "shutdown" {
+                                        let incoming_id = cmd.id.clone().or_else(|| {
+                                            if hb.shutdown_id.is_empty() { None } else { Some(hb.shutdown_id.clone()) }
+                                        });
+                                        // Ignore redelivery if we already armed/fired this exact shutdownId
+                                        if incoming_id.is_some() && incoming_id == current_shutdown_id {
+                                            continue;
+                                        }
                                         let secs = cmd.countdown_seconds.unwrap_or(60).max(5) as u64;
+                                        current_shutdown_id = incoming_id;
                                         shutdown_deadline = Some(Instant::now() + Duration::from_secs(secs));
                                         shutdown_fired = false;
+                                        shutdown_fired_at = None;
+                                        shutdown_fallback_used = false;
                                         if let Some(ev) = cancel_ev {
                                             let _ = ResetEvent(ev);
                                         }
-                                        config::log_line("service", &format!("Shutdown scheduled in {}s", secs));
+                                        config::log_line("service", &format!("Shutdown scheduled in {}s (id={:?})", secs, current_shutdown_id));
                                     } else if cmd.kind == "cancel_shutdown" {
                                         shutdown_deadline = None;
                                         shutdown_fired = false;
+                                        shutdown_fired_at = None;
+                                        shutdown_fallback_used = false;
+                                        current_shutdown_id = None;
                                         config::log_line("service", "Shutdown canceled by server");
                                     }
                                 }
@@ -688,6 +751,9 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
                                 // sync the shutdown deadline directly from shutdown_active.
                                 if hb.shutdown_active && shutdown_deadline.is_none() && !shutdown_fired && hb.shutdown_remaining_seconds > 0 {
                                     let secs = hb.shutdown_remaining_seconds.max(1) as u64;
+                                    if !hb.shutdown_id.is_empty() {
+                                        current_shutdown_id = Some(hb.shutdown_id.clone());
+                                    }
                                     shutdown_deadline = Some(Instant::now() + Duration::from_secs(secs));
                                     if let Some(ev) = cancel_ev {
                                         let _ = ResetEvent(ev);
@@ -700,6 +766,9 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
                                         config::log_line("service", "Server reported no active shutdown; aborting");
                                     }
                                     shutdown_fired = false;
+                                    shutdown_fired_at = None;
+                                    shutdown_fallback_used = false;
+                                    current_shutdown_id = None;
                                 }
                             }
                         }
@@ -820,7 +889,7 @@ unsafe fn ensure_ui_in_active_session(ui_proc: &mut Option<(u32, isize)>) {
     }
 }
 
-unsafe fn execute_graceful_shutdown() {
+unsafe fn execute_graceful_shutdown() -> Result<(), String> {
     let mut token = HANDLE::default();
     if OpenProcessToken(
         GetCurrentProcess(),
@@ -839,20 +908,37 @@ unsafe fn execute_graceful_shutdown() {
                 }],
             };
             let _ = AdjustTokenPrivileges(token, false, Some(&tp), 0, None, None);
+            let adj_err = GetLastError();
+            if adj_err.0 != 0 {
+                config::log_line("service", &format!("AdjustTokenPrivileges warning err={:?}", adj_err));
+            }
         }
         let _ = CloseHandle(token);
     }
 
     let mut msg_w = to_wide("Remote shutdown initiated by AV Audit.");
-    let res = InitiateSystemShutdownExW(
+    InitiateSystemShutdownExW(
         None,
         PWSTR(msg_w.as_mut_ptr()),
         0,
         true,  // close unresponsive apps cleanly after countdown already gave 1 full minute
         false, // shutdown, do not reboot
         SHTDN_REASON_MAJOR_APPLICATION | SHTDN_REASON_MINOR_OTHER,
-    );
-    if let Err(e) = res {
-        config::log_line("service", &format!("InitiateSystemShutdownExW failed: {}", e));
+    )
+    .map_err(|e| format!("InitiateSystemShutdownExW failed: {}", e))?;
+    config::log_line("service", "InitiateSystemShutdownExW returned OK");
+    Ok(())
+}
+
+fn execute_fallback_shutdown() -> Result<(), String> {
+    let out = std::process::Command::new("shutdown.exe")
+        .args(["/s", "/f", "/t", "0"])
+        .output()
+        .map_err(|e| format!("spawn shutdown.exe failed: {}", e))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(format!("shutdown.exe exited {:?}: {}", out.status.code(), stderr));
     }
+    config::log_line("service", "shutdown.exe /s /f /t 0 returned OK");
+    Ok(())
 }

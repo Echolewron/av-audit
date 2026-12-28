@@ -321,7 +321,23 @@ function humanizeAuditLog(log, dbState = null) {
       break;
     case 'COMPUTER_SHUTDOWN_COMPLETED':
       action = 'PC Shutting Down';
-      summary = `Countdown expired; OS shutdown executed for "${getString('name') || 'Computer'}".`;
+      summary = `Countdown expired; awaiting shutdown confirmation for "${getString('name') || 'Computer'}".`;
+      break;
+    case 'COMPUTER_SHUTDOWN_CONFIRMED':
+      action = 'PC Powered Off';
+      summary = `Confirmed "${getString('name') || 'Computer'}" went offline after shutdown.`;
+      break;
+    case 'COMPUTER_SHUTDOWN_ABORTED':
+      action = 'Shutdown Aborted';
+      summary = `"${getString('name') || 'Computer'}" stayed online after ${getString('attempts') || 'all'} shutdown attempt${Number(getString('attempts')) === 1 ? '' : 's'}.`;
+      break;
+    case 'COMPUTER_SHUTDOWN_RETRY':
+      action = 'Retrying Shutdown';
+      summary = `Attempt ${getString('attempt') || '?'}/${getString('maxAttempts') || 5} for "${getString('name') || 'Computer'}" (${getString('reason') || 'still online'}).`;
+      break;
+    case 'COMPUTER_SHUTDOWN_FAILED':
+      action = 'Shutdown Failed';
+      summary = `Agent failed to shut down "${getString('name') || 'Computer'}": ${getString('error') || 'Unknown error'}.`;
       break;
     case 'COMPUTER_TOKEN_REGENERATED':
       action = 'Rotated API Token';

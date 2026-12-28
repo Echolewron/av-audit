@@ -159,17 +159,19 @@ const computersView = {
       return 'Windows is shutting down…';
     }
     if (pc.displayState === 'shutting_down' && pc.shutdown) {
+      if (pc.shutdown.attempt && pc.shutdown.attempt > 1) {
+        return `Retrying shutdown (attempt ${pc.shutdown.attempt} of ${pc.shutdown.maxAttempts || 5})`;
+      }
       return `Shutdown requested by ${pc.shutdown.requestedBy || 'Operator'}`;
     }
     if (pc.displayState === 'powering_off') {
-      return `
-        <div class="pc-screen-state">
-          <div class="pc-state-icon">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
-          </div>
-          <div class="pc-state-title">Powering Off…</div>
-          <div class="pc-state-sub">Waiting for Windows to finish shutting down</div>
-        </div>`;
+      if (pc.poweringOff && pc.poweringOff.attempt && pc.poweringOff.attempt > 1) {
+        return `Windows is shutting down… (attempt ${pc.poweringOff.attempt} of ${pc.poweringOff.maxAttempts || 5})`;
+      }
+      return 'Windows is shutting down…';
+    }
+    if (pc.lastShutdownError && pc.status === 'online') {
+      return pc.lastShutdownError;
     }
     if (pc.displayState === 'starting') {
       return 'Waiting for Windows to come online';
@@ -288,8 +290,9 @@ const computersView = {
         pc.shutdown.remainingSeconds = rem;
         const numEl = document.querySelector(`[data-sd-timer="${pc.id}"]`);
         const fillEl = document.querySelector(`[data-sd-fill="${pc.id}"]`);
+        const total = pc.shutdown.countdownSeconds || (pc.shutdown.attempt > 1 ? 10 : 60);
         if (numEl) numEl.textContent = this._fmtTime(rem);
-        if (fillEl) fillEl.style.width = `${Math.min(100, (rem / 60) * 100)}%`;
+        if (fillEl) fillEl.style.width = `${Math.min(100, (rem / total) * 100)}%`;
         if (rem <= 0) needsReload = true;
       } else if (pc.status === 'starting' && pc.starting && pc.starting.startedAt) {
         const elapsed = Math.max(0, Math.floor((Date.now() - pc.starting.startedAt) / 1000));
@@ -334,13 +337,17 @@ const computersView = {
     let barHtml = '';
     if (pc.status === 'shutting_down' && pc.shutdown) {
       const rem = Math.max(0, Math.ceil((pc.shutdown.expiresAt - Date.now()) / 1000));
+      const total = pc.shutdown.countdownSeconds || (pc.shutdown.attempt > 1 ? 10 : 60);
+      const label = pc.shutdown.attempt > 1
+        ? `Retry ${pc.shutdown.attempt} of ${pc.shutdown.maxAttempts || 5}`
+        : '1-min warning on screen';
       barHtml = `
         <div class="pc-countdown">
           <div class="pc-countdown-row">
-            <span>1-min warning on screen</span>
+            <span>${label}</span>
             <span class="pc-countdown-num" data-sd-timer="${this._escape(pc.id)}">${this._fmtTime(rem)}</span>
           </div>
-          <div class="pc-track"><div class="pc-fill" data-sd-fill="${this._escape(pc.id)}" style="width:${Math.min(100, (rem / 60) * 100)}%"></div></div>
+          <div class="pc-track"><div class="pc-fill" data-sd-fill="${this._escape(pc.id)}" style="width:${Math.min(100, (rem / total) * 100)}%"></div></div>
         </div>`;
     } else if (pc.status === 'starting' && pc.starting) {
       const elapsed = Math.max(0, Math.floor((Date.now() - pc.starting.startedAt) / 1000));
