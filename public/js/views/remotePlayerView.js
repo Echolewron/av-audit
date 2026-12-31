@@ -20,6 +20,7 @@ function safeEscape(str) {
 }
 
 const VOL_ICON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -1.5px; margin-right: 2px;"><path d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>';
+const PIANO_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="1.5" y="5.5" width="21" height="13" rx="1.8" stroke="currentColor" stroke-width="1.7"/><path d="M6.75 13V18.5M12 13V18.5M17.25 13V18.5" stroke="currentColor" stroke-width="1.4"/><rect x="5.1" y="5.8" width="3.2" height="7.8" rx="0.5" fill="currentColor"/><rect x="10.4" y="5.8" width="3.2" height="7.8" rx="0.5" fill="currentColor"/><rect x="15.7" y="5.8" width="3.2" height="7.8" rx="0.5" fill="currentColor"/></svg>';
 const PLAY_ICON_PATH = '<path d="M8 5v14l11-7z"/>';
 const PAUSE_ICON_PATH = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
 const MUTE_ICON_PATH = '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>';
@@ -428,10 +429,35 @@ class RemotePlayerView {
     });
   }
 
+  formatDisplayState(telemetry) {
+    const t = telemetry || {};
+    if (t.isDuckPaused) {
+      if (t.duckState === 'HoldingBeforeResume' && Number(t.duckHoldRemaining) > 0) {
+        return { text: `RESUMING IN ${Math.ceil(Number(t.duckHoldRemaining))}S`, cssClass: 'duck-paused' };
+      }
+      return { text: 'PAUSED (PIANO)', cssClass: 'duck-paused' };
+    }
+    const raw = t.state || 'STOPPED';
+    return { text: raw, cssClass: raw.toLowerCase() };
+  }
+
+  getActiveTabDuckEnabled(telemetry) {
+    const t = telemetry || {};
+    if (Array.isArray(t.tabs) && this.activeTabId) {
+      const tab = t.tabs.find(x => x.id === this.activeTabId);
+      if (tab && typeof tab.duckEnabled === 'boolean') return tab.duckEnabled;
+    }
+    return Boolean(t.duckEnabled);
+  }
+
   renderPlayerCard(player, canManage) {
     const isOnline = Boolean(player.is_online);
     const telemetry = player.telemetry || {};
     const state = telemetry.state || (isOnline ? 'IDLE' : 'OFFLINE');
+    const isDuckPaused = Boolean(isOnline && telemetry.isDuckPaused);
+    const stateLabel = isDuckPaused
+      ? `<span class="rp-card-piano-pill">${PIANO_ICON_SVG}PAUSED (PIANO)</span>`
+      : `<span style="font-weight: 600;">${safeEscape(state)}</span>`;
     const trackTitle = (telemetry.currentTrack && telemetry.currentTrack.title && state !== 'STOPPED')
       ? telemetry.currentTrack.title
       : (isOnline ? (telemetry.currentTrack && telemetry.currentTrack.title ? telemetry.currentTrack.title : 'Stopped') : 'Unavailable');
@@ -458,7 +484,7 @@ class RemotePlayerView {
           <div class="rp-card-body">
             <div class="rp-card-track" id="card-track-${safeId}">${safeEscape(trackTitle)}</div>
             <div class="rp-card-state" id="card-state-${safeId}">
-              <span style="font-weight: 600;">${safeEscape(state)}</span>
+              ${stateLabel}
               ${telemetry.currentTime ? `<span>· ${safeEscape(telemetry.currentTime)}</span>` : ''}
               ${telemetry.volume !== undefined ? `<span>· ${VOL_ICON_SVG}${safeEscape(telemetry.volume)}%</span>` : ''}
             </div>
@@ -488,8 +514,11 @@ class RemotePlayerView {
       ? mergedTelemetry.currentTrack.title
       : 'Stopped';
     trackEl.textContent = trackTitle;
+    const stateLabel = mergedTelemetry.isDuckPaused
+      ? `<span class="rp-card-piano-pill">${PIANO_ICON_SVG}PAUSED (PIANO)</span>`
+      : `<span style="font-weight: 600;">${safeEscape(mergedTelemetry.state || 'IDLE')}</span>`;
     stateEl.innerHTML = `
-      <span style="font-weight: 600;">${safeEscape(mergedTelemetry.state || 'IDLE')}</span>
+      ${stateLabel}
       ${mergedTelemetry.currentTime ? `<span>· ${safeEscape(mergedTelemetry.currentTime)}</span>` : ''}
       ${mergedTelemetry.volume !== undefined ? `<span>· ${VOL_ICON_SVG}${safeEscape(mergedTelemetry.volume)}%</span>` : ''}
     `;
@@ -602,11 +631,16 @@ class RemotePlayerView {
                     <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
                   </svg>
                 </button>
-                <button class="rp-btn-transport rp-btn-playpause" id="btn-transport-playpause" title="Play / Pause">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" id="rp-playpause-icon">
-                    ${PLAY_ICON_PATH}
-                  </svg>
-                </button>
+                <div class="rp-playpause-wrapper">
+                  <button class="rp-btn-transport rp-btn-playpause" id="btn-transport-playpause" title="${telemetry.isDuckPaused ? 'Paused for piano — click to pause manually & abort auto-resume' : 'Play / Pause'}">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" id="rp-playpause-icon">
+                      ${PLAY_ICON_PATH}
+                    </svg>
+                  </button>
+                  <span class="rp-playpause-piano-badge ${telemetry.isDuckPaused ? 'visible' : ''}" id="rp-playpause-piano-badge" aria-hidden="true">
+                    ${PIANO_ICON_SVG}
+                  </span>
+                </div>
                 <button class="rp-btn-transport" id="btn-transport-next" title="Next Track">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
@@ -677,6 +711,13 @@ class RemotePlayerView {
                     <button class="rp-channel-option ${telemetry.channelMode === 'Mono' ? 'selected' : ''}" data-mode="Mono">
                       Mono Sum
                     </button>
+                    <div class="rp-audio-popover-divider"></div>
+                    <div class="rp-audio-popover-title">Piano Auto-Pause (Playlist)</div>
+                    <button class="rp-piano-toggle-option ${this.getActiveTabDuckEnabled(telemetry) ? 'enabled' : ''}" id="btn-toggle-piano-duck" title="Toggle Piano Auto-Pause for the active playlist">
+                      <span class="rp-piano-toggle-icon">${PIANO_ICON_SVG}</span>
+                      <span class="rp-piano-toggle-text">Auto-Pause for Piano</span>
+                      <span class="rp-piano-toggle-pill" id="rp-piano-duck-pill">${this.getActiveTabDuckEnabled(telemetry) ? 'ON' : 'OFF'}</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -726,9 +767,12 @@ class RemotePlayerView {
 
     return tabs.map(tab => {
       const isActive = tab.id === this.activeTabId;
+      const pianoDot = tab.duckEnabled
+        ? `<span class="rp-tab-piano-icon" title="Piano Auto-Pause enabled">${PIANO_ICON_SVG}</span>`
+        : '';
       return `
         <button class="rp-tab-btn ${isActive ? 'active' : ''}" data-tab-id="${safeEscape(tab.id)}">
-          ${safeEscape(tab.name || 'Playlist')}
+          ${safeEscape(tab.name || 'Playlist')}${pianoDot}
         </button>
       `;
     }).join('');
@@ -794,7 +838,32 @@ class RemotePlayerView {
       btnPlayPause.addEventListener('click', () => {
         if (!this.requireOnline()) return;
         const player = this.getActivePlayer();
+        const isDuckPaused = Boolean(player && player.telemetry && player.telemetry.isDuckPaused);
         const isPlaying = Boolean(player && player.telemetry && player.telemetry.state === 'PLAYING');
+
+        // Pressing Play/Pause while paused due to piano ducking keeps music paused manually & aborts ducking
+        if (isDuckPaused) {
+          const prevSnapshot = player && player.telemetry
+            ? { state: player.telemetry.state, isDuckPaused: player.telemetry.isDuckPaused, duckState: player.telemetry.duckState }
+            : null;
+          this.setOptimisticOverride('state', 'PAUSED', 1500);
+          this.setOptimisticOverride('isDuckPaused', false, 1500);
+          if (player && player.telemetry) {
+            player.telemetry.state = 'PAUSED';
+            player.telemetry.isDuckPaused = false;
+            player.telemetry.duckState = 'ManuallyAborted';
+          }
+          const icon = container.querySelector('#rp-playpause-icon');
+          const stateEl = container.querySelector('#rp-hero-state-pill');
+          const badge = container.querySelector('#rp-playpause-piano-badge');
+          if (icon) icon.innerHTML = PLAY_ICON_PATH;
+          if (stateEl) { stateEl.textContent = 'PAUSED'; stateEl.className = 'rp-track-state-pill paused'; }
+          if (badge) badge.classList.remove('visible');
+          btnPlayPause.title = 'Play / Pause';
+          this.sendPlaybackCommand('play_pause', {}, ['state', 'isDuckPaused'], prevSnapshot);
+          return;
+        }
+
         const nextState = isPlaying ? 'PAUSED' : 'PLAYING';
         const prevSnapshot = player && player.telemetry ? { state: player.telemetry.state } : null;
 
@@ -840,6 +909,8 @@ class RemotePlayerView {
         const slider = container.querySelector('#rp-seek-slider');
         if (icon) icon.innerHTML = PLAY_ICON_PATH;
         if (stateEl) { stateEl.textContent = 'STOPPED'; stateEl.className = 'rp-track-state-pill stopped'; }
+        const badge = container.querySelector('#rp-playpause-piano-badge');
+        if (badge) badge.classList.remove('visible');
         if (timeCur) timeCur.textContent = '00:00';
         if (slider) slider.value = '0';
 
@@ -852,19 +923,21 @@ class RemotePlayerView {
         });
 
         this.setOptimisticOverride('state', 'STOPPED', 1500);
+        this.setOptimisticOverride('isDuckPaused', false, 1500);
         this.setOptimisticOverride('currentTime', '00:00', 1500);
         this.setOptimisticOverride('progress', 0, 1500);
 
         const player = this.getActivePlayer();
         const prevSnapshot = player && player.telemetry
-          ? { state: player.telemetry.state, currentTime: player.telemetry.currentTime, progress: player.telemetry.progress }
+          ? { state: player.telemetry.state, isDuckPaused: player.telemetry.isDuckPaused, currentTime: player.telemetry.currentTime, progress: player.telemetry.progress }
           : null;
         if (player && player.telemetry) {
           player.telemetry.state = 'STOPPED';
+          player.telemetry.isDuckPaused = false;
           player.telemetry.currentTime = '00:00';
           player.telemetry.progress = 0;
         }
-        this.sendPlaybackCommand('stop', {}, ['state', 'currentTime', 'progress'], prevSnapshot);
+        this.sendPlaybackCommand('stop', {}, ['state', 'isDuckPaused', 'currentTime', 'progress'], prevSnapshot);
       });
     }
 
@@ -1029,6 +1102,49 @@ class RemotePlayerView {
           popover.classList.remove('open');
         });
       });
+
+      const btnPianoDuck = popover.querySelector('#btn-toggle-piano-duck');
+      if (btnPianoDuck) {
+        btnPianoDuck.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!this.requireOnline()) {
+            this.audioPopoverOpen = false;
+            popover.classList.remove('open');
+            return;
+          }
+          const player = this.getActivePlayer();
+          const telemetry = (player && player.telemetry) || {};
+          const targetTabId = this.activeTabId || telemetry.activeTabId || null;
+          const curEnabled = this.getActiveTabDuckEnabled(telemetry);
+          const nextEnabled = !curEnabled;
+
+          const prevSnapshot = player && player.telemetry
+            ? {
+                duckEnabled: player.telemetry.duckEnabled,
+                isDuckPaused: player.telemetry.isDuckPaused
+              }
+            : null;
+
+          if (player && player.telemetry) {
+            player.telemetry.duckEnabled = nextEnabled;
+            if (Array.isArray(player.telemetry.tabs) && targetTabId) {
+              const t = player.telemetry.tabs.find(x => x.id === targetTabId);
+              if (t) t.duckEnabled = nextEnabled;
+            }
+            if (!nextEnabled && targetTabId === player.telemetry.activeTabId) {
+              player.telemetry.isDuckPaused = false;
+            }
+          }
+
+          btnPianoDuck.classList.toggle('enabled', nextEnabled);
+          const pill = popover.querySelector('#rp-piano-duck-pill');
+          if (pill) pill.textContent = nextEnabled ? 'ON' : 'OFF';
+
+          this.setOptimisticOverride('duckEnabled', nextEnabled, 1500);
+          if (!nextEnabled) this.setOptimisticOverride('isDuckPaused', false, 1500);
+          this.sendPlaybackCommand('toggle_piano_duck', targetTabId ? { tabId: targetTabId } : {}, ['duckEnabled', 'isDuckPaused'], prevSnapshot);
+        });
+      }
     }
 
     // Delegated tab strip listener (survives re-renders cleanly)
@@ -1048,6 +1164,7 @@ class RemotePlayerView {
         if (tracklist && player && player.telemetry) {
           tracklist.innerHTML = this.renderTracklistHtml(player.telemetry.tabs);
           this.updateTracklistHighlights(container, player.telemetry);
+          this.syncPianoDuckToggleUI(container, player.telemetry);
         }
       });
     }
@@ -1224,19 +1341,47 @@ class RemotePlayerView {
       }
     }
 
-    // State Pill & Play/Pause icon (Optimistic lock check)
+    // State Pill, Play/Pause icon & Piano Ducking badge (Optimistic lock check)
+    const incomingDuckPaused = delta.isDuckPaused !== undefined ? Boolean(delta.isDuckPaused) : undefined;
+    const duckLocked = this.isOptimisticallyOverridden('isDuckPaused', incomingDuckPaused);
+    const effectiveDuckPaused = duckLocked
+      ? Boolean(this.getEffectiveOverride('isDuckPaused', merged.isDuckPaused))
+      : Boolean(merged.isDuckPaused);
+
     if (!this.isOptimisticallyOverridden('state', delta.state)) {
       const stateEl = container.querySelector('#rp-hero-state-pill');
       const effectiveState = merged.state || 'STOPPED';
+      const formatted = this.formatDisplayState({
+        ...merged,
+        state: effectiveState,
+        isDuckPaused: effectiveDuckPaused
+      });
       if (stateEl) {
-        stateEl.textContent = effectiveState;
-        stateEl.className = `rp-track-state-pill ${effectiveState.toLowerCase()}`;
+        stateEl.textContent = formatted.text;
+        stateEl.className = `rp-track-state-pill ${formatted.cssClass}`;
       }
 
       const playPauseIcon = container.querySelector('#rp-playpause-icon');
       if (playPauseIcon) {
         playPauseIcon.innerHTML = effectiveState === 'PLAYING' ? PAUSE_ICON_PATH : PLAY_ICON_PATH;
       }
+    }
+
+    const pianoBadge = container.querySelector('#rp-playpause-piano-badge');
+    if (pianoBadge) {
+      pianoBadge.classList.toggle('visible', effectiveDuckPaused);
+    }
+    const playPauseBtn = container.querySelector('#btn-transport-playpause');
+    if (playPauseBtn) {
+      playPauseBtn.title = effectiveDuckPaused
+        ? 'Paused for piano — click to pause manually & abort auto-resume'
+        : 'Play / Pause';
+    }
+
+    // Piano Auto-Pause toggle inside audio popover
+    const incomingDuckEnabled = delta.duckEnabled !== undefined ? Boolean(delta.duckEnabled) : undefined;
+    if (!this.isOptimisticallyOverridden('duckEnabled', incomingDuckEnabled)) {
+      this.syncPianoDuckToggleUI(container, merged);
     }
 
     // Times & Scrubber (Optimistic lock check)
@@ -1327,6 +1472,15 @@ class RemotePlayerView {
 
     // Always synchronize active playing row highlight using merged state
     this.updateTracklistHighlights(container, merged);
+  }
+
+  syncPianoDuckToggleUI(container, telemetry) {
+    const btnPiano = container.querySelector('#btn-toggle-piano-duck');
+    const pill = container.querySelector('#rp-piano-duck-pill');
+    if (!btnPiano || !pill) return;
+    const enabled = this.getActiveTabDuckEnabled(telemetry);
+    btnPiano.classList.toggle('enabled', enabled);
+    pill.textContent = enabled ? 'ON' : 'OFF';
   }
 
   updateConsoleHeader() {

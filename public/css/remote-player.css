@@ -369,6 +369,72 @@
   background-color: var(--bg-surface, #0d1117);
 }
 
+.rp-track-state-pill.duck-paused {
+  color: #38bdf8;
+  border-color: #2895f3;
+  background-color: rgba(40, 149, 243, 0.14);
+}
+
+/* Play/Pause wrapper & small piano ducking badge */
+.rp-playpause-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rp-playpause-piano-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg-surface-elevated, #161b22);
+  border: 2px solid #2895f3;
+  color: #38bdf8;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.rp-playpause-piano-badge.visible {
+  display: inline-flex;
+}
+
+.rp-playpause-piano-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+.rp-card-piano-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: #38bdf8;
+}
+
+.rp-card-piano-pill svg {
+  width: 13px;
+  height: 13px;
+}
+
+.rp-tab-piano-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  color: #38bdf8;
+  vertical-align: middle;
+}
+
+.rp-tab-piano-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
 /* Scrubber / Seek Bar */
 .rp-scrubber-group {
   display: flex;
@@ -637,6 +703,63 @@
   color: var(--accent-primary, #18edb3);
   background-color: var(--status-success-bg, rgba(24, 237, 179, 0.08));
   font-weight: 600;
+}
+
+.rp-audio-popover-divider {
+  height: 1px;
+  background: var(--border-subtle, #21262d);
+  margin: 0.3rem 0;
+}
+
+.rp-piano-toggle-option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  color: var(--text-primary, #f0f6fc);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  text-align: left;
+  width: 100%;
+  transition: background-color 0.15s ease;
+}
+
+.rp-piano-toggle-option:hover {
+  background-color: var(--bg-surface-hover, #1f242c);
+}
+
+.rp-piano-toggle-icon {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted, #8b949e);
+  flex-shrink: 0;
+}
+
+.rp-piano-toggle-option.enabled .rp-piano-toggle-icon {
+  color: #38bdf8;
+}
+
+.rp-piano-toggle-text {
+  flex: 1;
+}
+
+.rp-piano-toggle-pill {
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-muted, #30363d);
+  color: var(--text-muted, #8b949e);
+}
+
+.rp-piano-toggle-option.enabled .rp-piano-toggle-pill {
+  border-color: #2895f3;
+  color: #38bdf8;
+  background-color: rgba(40, 149, 243, 0.12);
 }
 
 /* Right Column: Playlist Browser & Song List */
@@ -999,6 +1122,47 @@
 [data-theme="white"] .rp-channel-option.selected {
   color: #0284c7;
   background-color: rgba(40, 175, 243, 0.1);
+}
+
+[data-theme="white"] .rp-audio-popover-divider {
+  background-color: #e2e8f0;
+}
+
+[data-theme="white"] .rp-piano-toggle-option {
+  color: #1e293b;
+}
+
+[data-theme="white"] .rp-piano-toggle-option:hover {
+  background-color: #f1f4f8;
+}
+
+[data-theme="white"] .rp-piano-toggle-option.enabled .rp-piano-toggle-icon,
+[data-theme="white"] .rp-card-piano-pill,
+[data-theme="white"] .rp-tab-piano-icon {
+  color: #2895f3;
+}
+
+[data-theme="white"] .rp-piano-toggle-pill {
+  border-color: #cbd5e1;
+  color: #64748b;
+}
+
+[data-theme="white"] .rp-piano-toggle-option.enabled .rp-piano-toggle-pill {
+  border-color: #2895f3;
+  color: #0284c7;
+  background-color: rgba(40, 149, 243, 0.1);
+}
+
+[data-theme="white"] .rp-track-state-pill.duck-paused {
+  color: #0284c7;
+  border-color: #2895f3;
+  background-color: rgba(40, 149, 243, 0.12);
+}
+
+[data-theme="white"] .rp-playpause-piano-badge {
+  background: #ffffff;
+  border-color: #2895f3;
+  color: #2895f3;
 }
 
 [data-theme="white"] .rp-tabs-header {
