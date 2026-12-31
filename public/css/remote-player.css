@@ -114,6 +114,11 @@
   border-style: dashed;
 }
 
+.rp-console.offline .rp-hero-panel,
+.rp-console.offline .rp-playlist-panel {
+  opacity: 0.6;
+}
+
 .rp-card-header {
   display: flex;
   align-items: flex-start;

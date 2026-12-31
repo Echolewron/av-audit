@@ -46,7 +46,8 @@ router.patch('/:id', requirePermission('remote_player', 'manage_players'), (req,
     const updated = remotePlayerService.updatePlayer(req.params.id, req.body, req.user, ipAddress);
     res.json({ success: true, player: updated });
   } catch (err) {
-    res.status(400).json({ error: 'UPDATE_PLAYER_FAILED', message: err.message });
+    const status = err.code === 'PLAYER_NOT_FOUND' ? 404 : 400;
+    res.status(status).json({ error: err.code || 'UPDATE_PLAYER_FAILED', message: err.message });
   }
 });
 
@@ -57,21 +58,23 @@ router.delete('/:id', requirePermission('remote_player', 'manage_players'), (req
     remotePlayerService.deletePlayer(req.params.id, req.user, ipAddress);
     res.json({ success: true, message: 'Player unlinked successfully.' });
   } catch (err) {
-    res.status(400).json({ error: 'DELETE_PLAYER_FAILED', message: err.message });
+    const status = err.code === 'PLAYER_NOT_FOUND' ? 404 : 400;
+    res.status(status).json({ error: err.code || 'DELETE_PLAYER_FAILED', message: err.message });
   }
 });
 
 // POST /api/remote-players/:id/command - Send playback command (HTTP fallback for socket)
 router.post('/:id/command', requirePermission('remote_player', 'control_playback'), (req, res) => {
   try {
-    const { command, params } = req.body;
-    if (!command) {
+    const { command, params } = req.body || {};
+    if (!command || typeof command !== 'string') {
       return res.status(400).json({ error: 'COMMAND_REQUIRED', message: 'Playback command required.' });
     }
     const result = remotePlayerService.sendCommand(req.params.id, command, params);
     res.json({ success: true, ...result });
   } catch (err) {
-    res.status(400).json({ error: 'COMMAND_FAILED', message: err.message });
+    const status = err.code === 'PLAYER_NOT_FOUND' ? 404 : (err.code === 'PLAYER_OFFLINE' ? 409 : 400);
+    res.status(status).json({ error: err.code || 'COMMAND_FAILED', message: err.message });
   }
 });
 

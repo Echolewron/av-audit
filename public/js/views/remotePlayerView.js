@@ -19,6 +19,12 @@ function safeEscape(str) {
     .replace(/'/g, '&#039;');
 }
 
+const VOL_ICON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -1.5px; margin-right: 2px;"><path d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>';
+const PLAY_ICON_PATH = '<path d="M8 5v14l11-7z"/>';
+const PAUSE_ICON_PATH = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+const MUTE_ICON_PATH = '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>';
+const UNMUTE_ICON_PATH = '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>';
+
 class RemotePlayerView {
   constructor() {
     this.players = [];
@@ -31,6 +37,17 @@ class RemotePlayerView {
     this.audioPopoverOpen = false;
     this.initialized = false;
     this.optimisticOverrides = {};
+    this._socketListenersAttached = false;
+  }
+
+  getActivePlayer() {
+    if (!this.activePlayerId) return null;
+    return this.players.find(p => p.id === this.activePlayerId) || null;
+  }
+
+  isActivePlayerOnline() {
+    const player = this.getActivePlayer();
+    return Boolean(player && player.is_online);
   }
 
   setOptimisticOverride(prop, value, ttlMs = 1500) {
@@ -40,6 +57,16 @@ class RemotePlayerView {
     };
   }
 
+  clearOptimisticOverrides(props = null) {
+    if (!props) {
+      this.optimisticOverrides = {};
+      return;
+    }
+    for (const p of props) {
+      delete this.optimisticOverrides[p];
+    }
+  }
+
   isOptimisticallyOverridden(prop, incomingValue) {
     const override = this.optimisticOverrides[prop];
     if (!override) return false;
@@ -47,8 +74,11 @@ class RemotePlayerView {
       delete this.optimisticOverrides[prop];
       return false;
     }
-    // If incoming value caught up with our optimistic value, lock can be released
-    if (incomingValue !== undefined && override.value !== undefined) {
+    // Never release an optimistic lock just because a delta packet omitted this property
+    if (incomingValue === undefined) {
+      return true;
+    }
+    if (override.value !== undefined) {
       const v1 = typeof override.value === 'string' ? override.value.trim().toLowerCase() : override.value;
       const v2 = typeof incomingValue === 'string' ? incomingValue.trim().toLowerCase() : incomingValue;
       if (v1 === v2) {
@@ -59,9 +89,55 @@ class RemotePlayerView {
     return true;
   }
 
+  getEffectiveOverride(prop, fallbackValue) {
+    const override = this.optimisticOverrides[prop];
+    if (override && Date.now() <= override.expiresAt) {
+      return override.value;
+    }
+    if (override) {
+      delete this.optimisticOverrides[prop];
+    }
+    return fallbackValue;
+  }
+
   init() {
     if (this.initialized) return;
     this.initialized = true;
+
+    // Single global outside-click handler for audio channel popover
+    document.addEventListener('click', (e) => {
+      if (!this.audioPopoverOpen) return;
+      if (!e.target.closest('.rp-audio-popover-wrapper')) {
+        this.audioPopoverOpen = false;
+        const popover = document.getElementById('rp-audio-popover');
+        if (popover) popover.classList.remove('open');
+      }
+    });
+
+    // Global Escape handler for popover / pairing modal
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const modalEl = document.getElementById('rp-pairing-modal-overlay');
+      if (modalEl) {
+        this.closePairingModal();
+        return;
+      }
+      if (this.audioPopoverOpen) {
+        this.audioPopoverOpen = false;
+        const popover = document.getElementById('rp-audio-popover');
+        if (popover) popover.classList.remove('open');
+      }
+    });
+
+    // Prevent stuck seek/volume drag flags if user releases pointer outside the slider
+    const resetDragFlags = () => {
+      this.isSeeking = false;
+      this.isChangingVolume = false;
+    };
+    window.addEventListener('pointerup', resetDragFlags);
+    window.addEventListener('pointercancel', resetDragFlags);
+    window.addEventListener('mouseup', resetDragFlags);
+    window.addEventListener('touchend', resetDragFlags, { passive: true });
 
     this.setupSocketListeners();
   }
@@ -78,12 +154,12 @@ class RemotePlayerView {
 
   getPlaybackModeIcon(mode) {
     if (mode === 'RepeatOne') {
-      return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><text x="10" y="15" font-size="8" font-weight="700" fill="currentColor" stroke="none">1</text></svg>`;
+      return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/><text x="10" y="15" font-size="8" font-weight="700" fill="currentColor" stroke="none">1</text></svg>';
     }
     if (mode === 'StopOnFinish') {
-      return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`;
+      return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
     }
-    return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`;
+    return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
   }
 
   setupSocketListeners() {
@@ -96,20 +172,61 @@ class RemotePlayerView {
     if (this._socketListenersAttached) return;
     this._socketListenersAttached = true;
 
-    socket.on('remote_player:list_updated', ({ players }) => {
-      this.players = players || [];
-      if (!this.activePlayerId) {
-        this.renderGrid();
-      } else {
-        this.updateConsoleHeader();
+    socket.on('connect', () => {
+      // Refresh players and active console whenever the browser socket reconnects
+      const view = document.getElementById('view-remote-player');
+      const isVisible = view && view.classList.contains('active');
+      if (isVisible) {
+        this.loadPlayers().then(() => {
+          if (this.activePlayerId) {
+            this.updateConsoleHeader();
+            const player = this.getActivePlayer();
+            if (player) {
+              this.applyTelemetry(player.telemetry || {}, player.telemetry || {});
+              if (player.is_online) {
+                this.sendPlaybackCommand('refresh');
+              }
+            }
+          } else {
+            this.renderGrid();
+          }
+        });
       }
     });
 
-    socket.on('remote_player:status_changed', ({ playerId, isOnline, player }) => {
+    socket.on('remote_player:list_updated', ({ players }) => {
+      this.players = Array.isArray(players) ? players : [];
+      if (!this.activePlayerId) {
+        this.renderGrid();
+      } else {
+        const stillExists = this.getActivePlayer();
+        if (!stillExists) {
+          this.activePlayerId = null;
+          this.activeTabId = null;
+          this.clearOptimisticOverrides();
+          if (window.helpers && window.helpers.showToast) {
+            window.helpers.showToast('This player was unlinked.', 'warning');
+          }
+          this.renderGrid();
+        } else {
+          this.updateConsoleHeader();
+        }
+      }
+    });
+
+    socket.on('remote_player:status_changed', ({ playerId, isOnline, player, last_seen_at }) => {
       const idx = this.players.findIndex(p => p.id === playerId);
       if (idx !== -1) {
-        this.players[idx].is_online = isOnline;
-        if (player) this.players[idx] = { ...this.players[idx], ...player };
+        this.players[idx].is_online = Boolean(isOnline);
+        if (last_seen_at) this.players[idx].last_seen_at = last_seen_at;
+        if (player) {
+          const prevTelemetry = this.players[idx].telemetry || {};
+          this.players[idx] = {
+            ...this.players[idx],
+            ...player,
+            telemetry: player.telemetry ? { ...prevTelemetry, ...player.telemetry } : prevTelemetry
+          };
+        }
       } else if (player) {
         this.players.push(player);
       }
@@ -118,27 +235,34 @@ class RemotePlayerView {
         this.renderGrid();
       } else if (this.activePlayerId === playerId) {
         this.updateConsoleHeader();
+        if (isOnline) {
+          this.sendPlaybackCommand('refresh');
+        }
       }
     });
 
     socket.on('remote_player:telemetry', ({ playerId, telemetry }) => {
+      if (!telemetry || typeof telemetry !== 'object') return;
+
       const idx = this.players.findIndex(p => p.id === playerId);
       let wasOffline = false;
+      let merged = telemetry;
+
       if (idx !== -1) {
         wasOffline = !this.players[idx].is_online;
-        const merged = { ...(this.players[idx].telemetry || {}), ...telemetry };
+        merged = { ...(this.players[idx].telemetry || {}), ...telemetry };
         this.players[idx].telemetry = merged;
         this.players[idx].is_online = true;
       }
 
       if (this.activePlayerId === playerId) {
         if (wasOffline) this.updateConsoleHeader();
-        this.applyTelemetry(telemetry);
+        this.applyTelemetry(merged, telemetry);
       } else if (!this.activePlayerId) {
         if (wasOffline) {
           this.renderGrid();
         } else {
-          this.updateCardMiniTelemetry(playerId, telemetry);
+          this.updateCardMiniTelemetry(playerId, merged);
         }
       }
     });
@@ -146,7 +270,7 @@ class RemotePlayerView {
     socket.on('remote_player:paired', ({ player }) => {
       this.closePairingModal();
       if (window.helpers && window.helpers.showToast) {
-        window.helpers.showToast(`Connected to ${player.name || 'NS Player'}!`, 'success');
+        window.helpers.showToast(`Connected to ${(player && player.name) || 'NS Player'}!`, 'success');
       }
       this.loadPlayers().then(() => {
         if (!this.activePlayerId) this.renderGrid();
@@ -159,10 +283,20 @@ class RemotePlayerView {
     const container = document.getElementById('view-remote-player');
     if (!container) return;
 
+    await this.loadPlayers();
+
     if (this.activePlayerId) {
-      this.renderConsole();
+      if (this.getActivePlayer()) {
+        this.renderConsole();
+        if (this.isActivePlayerOnline()) {
+          this.sendPlaybackCommand('refresh');
+        }
+      } else {
+        this.activePlayerId = null;
+        this.activeTabId = null;
+        this.renderGrid();
+      }
     } else {
-      await this.loadPlayers();
       this.renderGrid();
     }
   }
@@ -250,15 +384,10 @@ class RemotePlayerView {
       </div>
     `;
 
-    // Event listeners
     const btnAdd = container.querySelector('#btn-add-remote-player');
     const btnAddEmpty = container.querySelector('#btn-add-remote-player-empty');
-    if (btnAdd) {
-      btnAdd.addEventListener('click', () => this.openPairingModal());
-    }
-    if (btnAddEmpty) {
-      btnAddEmpty.addEventListener('click', () => this.openPairingModal());
-    }
+    if (btnAdd) btnAdd.addEventListener('click', () => this.openPairingModal());
+    if (btnAddEmpty) btnAddEmpty.addEventListener('click', () => this.openPairingModal());
 
     container.querySelectorAll('.rp-card').forEach(card => {
       card.addEventListener('click', (e) => {
@@ -302,16 +431,18 @@ class RemotePlayerView {
   renderPlayerCard(player, canManage) {
     const isOnline = Boolean(player.is_online);
     const telemetry = player.telemetry || {};
-    const trackTitle = telemetry.currentTrack ? telemetry.currentTrack.title : (isOnline ? 'Stopped' : 'Unavailable');
     const state = telemetry.state || (isOnline ? 'IDLE' : 'OFFLINE');
-    const volSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -1.5px; margin-right: 2px;"><path d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>`;
+    const trackTitle = (telemetry.currentTrack && telemetry.currentTrack.title && state !== 'STOPPED')
+      ? telemetry.currentTrack.title
+      : (isOnline ? (telemetry.currentTrack && telemetry.currentTrack.title ? telemetry.currentTrack.title : 'Stopped') : 'Unavailable');
 
-    // Only display device_name subtitle if distinct from the player display name
     const hasDistinctDevice = player.device_name && player.name &&
       player.device_name.trim().toLowerCase() !== player.name.trim().toLowerCase();
 
+    const safeId = safeEscape(player.id);
+
     return `
-      <div class="rp-card ${isOnline ? 'online' : 'offline'}" data-id="${player.id}">
+      <div class="rp-card ${isOnline ? 'online' : 'offline'}" data-id="${safeId}">
         <div>
           <div class="rp-card-header">
             <div>
@@ -325,11 +456,11 @@ class RemotePlayerView {
           </div>
 
           <div class="rp-card-body">
-            <div class="rp-card-track" id="card-track-${player.id}">${safeEscape(trackTitle)}</div>
-            <div class="rp-card-state" id="card-state-${player.id}">
+            <div class="rp-card-track" id="card-track-${safeId}">${safeEscape(trackTitle)}</div>
+            <div class="rp-card-state" id="card-state-${safeId}">
               <span style="font-weight: 600;">${safeEscape(state)}</span>
               ${telemetry.currentTime ? `<span>· ${safeEscape(telemetry.currentTime)}</span>` : ''}
-              ${telemetry.volume !== undefined ? `<span>· ${volSvg}${telemetry.volume}%</span>` : ''}
+              ${telemetry.volume !== undefined ? `<span>· ${VOL_ICON_SVG}${safeEscape(telemetry.volume)}%</span>` : ''}
             </div>
           </div>
         </div>
@@ -337,7 +468,7 @@ class RemotePlayerView {
         <div class="rp-card-footer">
           <span>${isOnline ? 'Click to open remote controls' : `Last seen: ${player.last_seen_at ? new Date(player.last_seen_at).toLocaleTimeString() : 'Never'}`}</span>
           ${canManage ? `
-            <button class="rp-btn-delete-card" data-id="${player.id}" title="Unpair player">
+            <button class="rp-btn-delete-card" data-id="${safeId}" title="Unpair player">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
@@ -348,18 +479,19 @@ class RemotePlayerView {
     `;
   }
 
-  updateCardMiniTelemetry(playerId, telemetry) {
+  updateCardMiniTelemetry(playerId, mergedTelemetry) {
     const trackEl = document.getElementById(`card-track-${playerId}`);
     const stateEl = document.getElementById(`card-state-${playerId}`);
-    if (!trackEl || !stateEl) return;
+    if (!trackEl || !stateEl || !mergedTelemetry) return;
 
-    const trackTitle = telemetry.currentTrack ? telemetry.currentTrack.title : 'Stopped';
+    const trackTitle = (mergedTelemetry.currentTrack && mergedTelemetry.currentTrack.title)
+      ? mergedTelemetry.currentTrack.title
+      : 'Stopped';
     trackEl.textContent = trackTitle;
-    const volSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -1.5px; margin-right: 2px;"><path d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>`;
     stateEl.innerHTML = `
-      <span style="font-weight: 600;">${safeEscape(telemetry.state || 'IDLE')}</span>
-      ${telemetry.currentTime ? `<span>· ${safeEscape(telemetry.currentTime)}</span>` : ''}
-      ${telemetry.volume !== undefined ? `<span>· ${volSvg}${telemetry.volume}%</span>` : ''}
+      <span style="font-weight: 600;">${safeEscape(mergedTelemetry.state || 'IDLE')}</span>
+      ${mergedTelemetry.currentTime ? `<span>· ${safeEscape(mergedTelemetry.currentTime)}</span>` : ''}
+      ${mergedTelemetry.volume !== undefined ? `<span>· ${VOL_ICON_SVG}${safeEscape(mergedTelemetry.volume)}%</span>` : ''}
     `;
   }
 
@@ -369,30 +501,51 @@ class RemotePlayerView {
 
   openPlayerConsole(playerId) {
     this.activePlayerId = playerId;
+    this.activeTabId = null;
     this.searchQuery = '';
+    this.audioPopoverOpen = false;
+    this.clearOptimisticOverrides();
     this.renderConsole();
+    this.sendPlaybackCommand('refresh');
+  }
+
+  ensureValidActiveTab(tabs, preferredTabId = null) {
+    if (!Array.isArray(tabs) || tabs.length === 0) {
+      this.activeTabId = null;
+      return;
+    }
+    if (this.activeTabId && tabs.some(t => t.id === this.activeTabId)) {
+      return;
+    }
+    if (preferredTabId && tabs.some(t => t.id === preferredTabId)) {
+      this.activeTabId = preferredTabId;
+      return;
+    }
+    this.activeTabId = tabs[0].id;
   }
 
   renderConsole() {
     const container = document.getElementById('view-remote-player');
     if (!container) return;
 
-    const player = this.players.find(p => p.id === this.activePlayerId);
+    const player = this.getActivePlayer();
     if (!player) {
       this.activePlayerId = null;
+      this.activeTabId = null;
       this.renderGrid();
       return;
     }
 
     const telemetry = player.telemetry || {};
-    const tabs = telemetry.tabs || [];
-    if (!this.activeTabId && tabs.length > 0) {
-      this.activeTabId = telemetry.activeTabId || tabs[0].id;
-    }
+    const tabs = Array.isArray(telemetry.tabs) ? telemetry.tabs : [];
+    this.ensureValidActiveTab(tabs, telemetry.activeTabId);
+
+    const searchClearStyle = this.searchQuery ? 'block' : 'none';
+    const isOnline = Boolean(player.is_online);
 
     container.innerHTML = `
       <div class="remote-player-container">
-        <div class="rp-console">
+        <div class="rp-console ${isOnline ? '' : 'offline'}">
           <!-- Top Bar -->
           <div class="rp-console-top-bar">
             <div class="rp-console-player-info">
@@ -403,9 +556,9 @@ class RemotePlayerView {
                 All Players
               </button>
               <h2 class="rp-console-title" id="console-player-name">${safeEscape(player.name || 'NS Player')}</h2>
-              <span class="${player.is_online ? 'rp-badge-online' : 'rp-badge-offline'}" id="console-status-pill">
+              <span class="${isOnline ? 'rp-badge-online' : 'rp-badge-offline'}" id="console-status-pill">
                 <span class="rp-dot"></span>
-                ${player.is_online ? 'Online' : 'Offline'}
+                ${isOnline ? 'Online' : 'Offline'}
               </span>
             </div>
             <div>
@@ -428,7 +581,7 @@ class RemotePlayerView {
                 <h3 class="rp-track-title" id="rp-hero-track-title">
                   ${safeEscape(telemetry.currentTrack ? telemetry.currentTrack.title : 'Ready / Stopped')}
                 </h3>
-                <span class="rp-track-state-pill ${(telemetry.state || '').toLowerCase()}" id="rp-hero-state-pill">
+                <span class="rp-track-state-pill ${(telemetry.state || 'stopped').toLowerCase()}" id="rp-hero-state-pill">
                   ${safeEscape(telemetry.state || 'STOPPED')}
                 </span>
               </div>
@@ -437,8 +590,8 @@ class RemotePlayerView {
               <div class="rp-scrubber-group">
                 <input type="range" class="rp-scrubber-slider" id="rp-seek-slider" min="0" max="100" step="0.1" value="0">
                 <div class="rp-time-row">
-                  <span id="rp-time-current">${telemetry.currentTime || '00:00'}</span>
-                  <span id="rp-time-total">${telemetry.totalTime || '00:00'}</span>
+                  <span id="rp-time-current">${safeEscape(telemetry.currentTime || '00:00')}</span>
+                  <span id="rp-time-total">${safeEscape(telemetry.totalTime || '00:00')}</span>
                 </div>
               </div>
 
@@ -451,7 +604,7 @@ class RemotePlayerView {
                 </button>
                 <button class="rp-btn-transport rp-btn-playpause" id="btn-transport-playpause" title="Play / Pause">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" id="rp-playpause-icon">
-                    <path d="M8 5v14l11-7z"/>
+                    ${PLAY_ICON_PATH}
                   </svg>
                 </button>
                 <button class="rp-btn-transport" id="btn-transport-next" title="Next Track">
@@ -470,7 +623,7 @@ class RemotePlayerView {
               <div class="rp-volume-row">
                 <button class="rp-btn-mute" id="btn-transport-mute" title="Toggle Mute">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" id="rp-mute-icon">
-                    <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>
+                    ${UNMUTE_ICON_PATH}
                   </svg>
                 </button>
                 <input type="range" class="rp-volume-slider" id="rp-volume-slider" min="0" max="100" value="${telemetry.volume !== undefined ? telemetry.volume : 80}">
@@ -508,7 +661,7 @@ class RemotePlayerView {
                       <line x1="9" y1="8" x2="15" y2="8"></line>
                       <line x1="17" y1="16" x2="23" y2="16"></line>
                     </svg>
-                    <span id="rp-channel-badge">${telemetry.channelMode || 'Stereo'}</span>
+                    <span id="rp-channel-badge">${safeEscape(telemetry.channelMode || 'Stereo')}</span>
                   </button>
                   <div class="rp-audio-popover" id="rp-audio-popover">
                     <div class="rp-audio-popover-title">Audio Channel Mode</div>
@@ -544,7 +697,7 @@ class RemotePlayerView {
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                   </svg>
                   <input type="text" class="rp-search-input" id="rp-song-search" placeholder="Search songs in playlist..." value="${safeEscape(this.searchQuery)}">
-                  <button class="rp-search-clear" id="rp-song-search-clear" title="Clear search">
+                  <button class="rp-search-clear" id="rp-song-search-clear" title="Clear search" style="display: ${searchClearStyle};">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M6 18L18 6M6 6l12 12"/>
                     </svg>
@@ -563,7 +716,7 @@ class RemotePlayerView {
     `;
 
     this.bindConsoleEvents(container);
-    this.applyTelemetry(telemetry);
+    this.applyTelemetry(telemetry, telemetry);
   }
 
   renderTabsHtml(tabs) {
@@ -574,7 +727,7 @@ class RemotePlayerView {
     return tabs.map(tab => {
       const isActive = tab.id === this.activeTabId;
       return `
-        <button class="rp-tab-btn ${isActive ? 'active' : ''}" data-tab-id="${tab.id}">
+        <button class="rp-tab-btn ${isActive ? 'active' : ''}" data-tab-id="${safeEscape(tab.id)}">
           ${safeEscape(tab.name || 'Playlist')}
         </button>
       `;
@@ -583,7 +736,7 @@ class RemotePlayerView {
 
   renderTracklistHtml(tabs) {
     const activeTab = (tabs || []).find(t => t.id === this.activeTabId) || (tabs && tabs[0]);
-    if (!activeTab || !activeTab.items || activeTab.items.length === 0) {
+    if (!activeTab || !Array.isArray(activeTab.items) || activeTab.items.length === 0) {
       return '<div style="padding: 3rem 1rem; text-align: center; color: var(--text-muted); font-size: 0.9rem;">This playlist has no songs.</div>';
     }
 
@@ -601,7 +754,7 @@ class RemotePlayerView {
     return filtered.map(item => {
       const isItemPlaying = Boolean(item.isPlaying);
       return `
-        <div class="rp-track-row ${isItemPlaying ? 'playing' : ''}" data-tab-id="${activeTab.id}" data-idx="${item.index}">
+        <div class="rp-track-row ${isItemPlaying ? 'playing' : ''}" data-tab-id="${safeEscape(activeTab.id)}" data-idx="${safeEscape(item.index)}" data-filepath="${safeEscape(item.filePath || '')}">
           <div class="rp-track-idx">${isItemPlaying ? '▶' : item.index + 1}</div>
           <div class="rp-track-info">
             <div class="rp-track-name">${safeEscape(item.title || 'Untitled Track')}</div>
@@ -612,12 +765,25 @@ class RemotePlayerView {
     }).join('');
   }
 
+  requireOnline() {
+    if (!this.isActivePlayerOnline()) {
+      if (window.helpers && window.helpers.showToast) {
+        window.helpers.showToast('Player is currently offline.', 'warning');
+      }
+      return false;
+    }
+    return true;
+  }
+
   bindConsoleEvents(container) {
     // Back to players list
     const btnBack = container.querySelector('#btn-back-to-players');
     if (btnBack) {
       btnBack.addEventListener('click', () => {
         this.activePlayerId = null;
+        this.activeTabId = null;
+        this.audioPopoverOpen = false;
+        this.clearOptimisticOverrides();
         this.renderGrid();
       });
     }
@@ -626,72 +792,92 @@ class RemotePlayerView {
     const btnPlayPause = container.querySelector('#btn-transport-playpause');
     if (btnPlayPause) {
       btnPlayPause.addEventListener('click', () => {
-        const icon = container.querySelector('#rp-playpause-icon');
-        const stateEl = container.querySelector('#rp-hero-state-pill');
-        const player = this.players.find(p => p.id === this.activePlayerId);
-        const isPlaying = (player && player.telemetry && player.telemetry.state === 'PLAYING') ||
-                          (icon && icon.innerHTML.includes('M6 19h4V5H6v14zm8-14v14h4V5h-4z'));
+        if (!this.requireOnline()) return;
+        const player = this.getActivePlayer();
+        const isPlaying = Boolean(player && player.telemetry && player.telemetry.state === 'PLAYING');
         const nextState = isPlaying ? 'PAUSED' : 'PLAYING';
+        const prevSnapshot = player && player.telemetry ? { state: player.telemetry.state } : null;
 
         this.setOptimisticOverride('state', nextState, 1500);
 
+        const icon = container.querySelector('#rp-playpause-icon');
+        const stateEl = container.querySelector('#rp-hero-state-pill');
         if (nextState === 'PLAYING') {
-          if (icon) icon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+          if (icon) icon.innerHTML = PAUSE_ICON_PATH;
           if (stateEl) { stateEl.textContent = 'PLAYING'; stateEl.className = 'rp-track-state-pill playing'; }
         } else {
-          if (icon) icon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+          if (icon) icon.innerHTML = PLAY_ICON_PATH;
           if (stateEl) { stateEl.textContent = 'PAUSED'; stateEl.className = 'rp-track-state-pill paused'; }
         }
         if (player && player.telemetry) player.telemetry.state = nextState;
-        this.sendPlaybackCommand('play_pause');
+        this.sendPlaybackCommand('play_pause', {}, ['state'], prevSnapshot);
       });
     }
 
     const btnPrev = container.querySelector('#btn-transport-prev');
     if (btnPrev) {
-      btnPrev.addEventListener('click', () => this.sendPlaybackCommand('prev'));
+      btnPrev.addEventListener('click', () => {
+        if (!this.requireOnline()) return;
+        this.sendPlaybackCommand('prev');
+      });
     }
 
     const btnNext = container.querySelector('#btn-transport-next');
     if (btnNext) {
-      btnNext.addEventListener('click', () => this.sendPlaybackCommand('next'));
+      btnNext.addEventListener('click', () => {
+        if (!this.requireOnline()) return;
+        this.sendPlaybackCommand('next');
+      });
     }
 
     const btnStop = container.querySelector('#btn-transport-stop');
     if (btnStop) {
       btnStop.addEventListener('click', () => {
+        if (!this.requireOnline()) return;
         const icon = container.querySelector('#rp-playpause-icon');
         const stateEl = container.querySelector('#rp-hero-state-pill');
         const timeCur = container.querySelector('#rp-time-current');
         const slider = container.querySelector('#rp-seek-slider');
-        if (icon) icon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+        if (icon) icon.innerHTML = PLAY_ICON_PATH;
         if (stateEl) { stateEl.textContent = 'STOPPED'; stateEl.className = 'rp-track-state-pill stopped'; }
         if (timeCur) timeCur.textContent = '00:00';
         if (slider) slider.value = '0';
+
+        // Clear playing highlight immediately
+        container.querySelectorAll('.rp-track-row.playing').forEach(r => {
+          r.classList.remove('playing');
+          const idxEl = r.querySelector('.rp-track-idx');
+          const origIdx = parseInt(r.dataset.idx, 10);
+          if (idxEl && !isNaN(origIdx)) idxEl.textContent = origIdx + 1;
+        });
 
         this.setOptimisticOverride('state', 'STOPPED', 1500);
         this.setOptimisticOverride('currentTime', '00:00', 1500);
         this.setOptimisticOverride('progress', 0, 1500);
 
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        const player = this.getActivePlayer();
+        const prevSnapshot = player && player.telemetry
+          ? { state: player.telemetry.state, currentTime: player.telemetry.currentTime, progress: player.telemetry.progress }
+          : null;
         if (player && player.telemetry) {
           player.telemetry.state = 'STOPPED';
           player.telemetry.currentTime = '00:00';
           player.telemetry.progress = 0;
         }
-        this.sendPlaybackCommand('stop');
+        this.sendPlaybackCommand('stop', {}, ['state', 'currentTime', 'progress'], prevSnapshot);
       });
     }
 
     // Scrubber
     const seekSlider = container.querySelector('#rp-seek-slider');
     if (seekSlider) {
+      seekSlider.addEventListener('pointerdown', () => { this.isSeeking = true; });
       seekSlider.addEventListener('mousedown', () => { this.isSeeking = true; });
       seekSlider.addEventListener('touchstart', () => { this.isSeeking = true; }, { passive: true });
 
       seekSlider.addEventListener('input', (e) => {
         const pct = parseFloat(e.target.value) / 100;
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        const player = this.getActivePlayer();
         if (player && player.telemetry && player.telemetry.totalSeconds) {
           const sec = pct * player.telemetry.totalSeconds;
           const timeCur = container.querySelector('#rp-time-current');
@@ -700,25 +886,28 @@ class RemotePlayerView {
       });
 
       const finishSeek = (e) => {
-        if (!this.isSeeking) return;
-        this.isSeeking = false;
+        if (!this.requireOnline()) {
+          this.isSeeking = false;
+          return;
+        }
         const pct = parseFloat(e.target.value) / 100;
-        this.setOptimisticOverride('progress', pct, 1200);
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        this.isSeeking = false;
+        this.setOptimisticOverride('progress', pct, 1500);
+        const player = this.getActivePlayer();
         if (player && player.telemetry && player.telemetry.totalSeconds) {
           const sec = pct * player.telemetry.totalSeconds;
-          this.sendPlaybackCommand('seek', { positionSeconds: sec });
+          this.setOptimisticOverride('currentTime', this.formatSeconds(sec), 1500);
+          this.sendPlaybackCommand('seek', { positionSeconds: sec }, ['progress', 'currentTime']);
         }
       };
 
-      seekSlider.addEventListener('mouseup', finishSeek);
-      seekSlider.addEventListener('touchend', finishSeek);
       seekSlider.addEventListener('change', finishSeek);
     }
 
     // Volume & Mute
     const volSlider = container.querySelector('#rp-volume-slider');
     if (volSlider) {
+      volSlider.addEventListener('pointerdown', () => { this.isChangingVolume = true; });
       volSlider.addEventListener('mousedown', () => { this.isChangingVolume = true; });
       volSlider.addEventListener('touchstart', () => { this.isChangingVolume = true; }, { passive: true });
       volSlider.addEventListener('input', (e) => {
@@ -728,29 +917,44 @@ class RemotePlayerView {
         if (pctEl) pctEl.textContent = `${val}%`;
       });
 
-      const finishVolume = (e) => {
+      volSlider.addEventListener('change', () => {
         const val = parseInt(volSlider.value, 10);
-        const player = this.players.find(p => p.id === this.activePlayerId);
-        if (player && player.telemetry) player.telemetry.volume = val;
-        this.setOptimisticOverride('volume', val, 1200);
-        this.sendPlaybackCommand('set_volume', { volume: val });
         this.isChangingVolume = false;
         volSlider.blur();
-      };
+        if (!this.requireOnline()) return;
 
-      volSlider.addEventListener('change', finishVolume);
-      volSlider.addEventListener('mouseup', finishVolume);
-      volSlider.addEventListener('touchend', finishVolume);
+        const player = this.getActivePlayer();
+        const prevSnapshot = player && player.telemetry
+          ? { volume: player.telemetry.volume, isMuted: player.telemetry.isMuted }
+          : null;
+        if (player && player.telemetry) {
+          player.telemetry.volume = val;
+          player.telemetry.isMuted = val === 0;
+        }
+        const muteIcon = container.querySelector('#rp-mute-icon');
+        if (muteIcon) muteIcon.innerHTML = val === 0 ? MUTE_ICON_PATH : UNMUTE_ICON_PATH;
+
+        this.setOptimisticOverride('volume', val, 1500);
+        this.setOptimisticOverride('isMuted', val === 0, 1500);
+        this.sendPlaybackCommand('set_volume', { volume: val }, ['volume', 'isMuted'], prevSnapshot);
+      });
     }
 
     const btnMute = container.querySelector('#btn-transport-mute');
     if (btnMute) {
       btnMute.addEventListener('click', () => {
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        if (!this.requireOnline()) return;
+        const player = this.getActivePlayer();
         const curMuted = Boolean(player && player.telemetry && player.telemetry.isMuted);
-        if (player && player.telemetry) player.telemetry.isMuted = !curMuted;
-        this.setOptimisticOverride('isMuted', !curMuted, 1500);
-        this.sendPlaybackCommand('toggle_mute');
+        const nextMuted = !curMuted;
+        const prevSnapshot = player && player.telemetry ? { isMuted: player.telemetry.isMuted } : null;
+        if (player && player.telemetry) player.telemetry.isMuted = nextMuted;
+
+        const muteIcon = container.querySelector('#rp-mute-icon');
+        if (muteIcon) muteIcon.innerHTML = nextMuted ? MUTE_ICON_PATH : UNMUTE_ICON_PATH;
+
+        this.setOptimisticOverride('isMuted', nextMuted, 1500);
+        this.sendPlaybackCommand('toggle_mute', {}, ['isMuted'], prevSnapshot);
       });
     }
 
@@ -758,16 +962,17 @@ class RemotePlayerView {
     const btnMode = container.querySelector('#btn-mode-cycle');
     if (btnMode) {
       btnMode.addEventListener('click', () => {
+        if (!this.requireOnline()) return;
         const modes = ['RepeatAll', 'RepeatOne', 'NoRepeat', 'StopOnFinish'];
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        const player = this.getActivePlayer();
         const curMode = (player && player.telemetry && player.telemetry.playbackMode) || 'RepeatAll';
         const nextIdx = (modes.indexOf(curMode) + 1) % modes.length;
         const nextMode = modes[nextIdx];
+        const prevSnapshot = player && player.telemetry ? { playbackMode: player.telemetry.playbackMode } : null;
 
         this.setOptimisticOverride('playbackMode', nextMode, 1500);
         if (player && player.telemetry) player.telemetry.playbackMode = nextMode;
 
-        // Optimistic UI update
         const loopText = container.querySelector('#rp-loop-mode-text');
         const loopIcon = container.querySelector('#rp-loop-mode-icon');
         if (loopText) loopText.textContent = this.formatPlaybackMode(nextMode);
@@ -775,23 +980,25 @@ class RemotePlayerView {
         btnMode.classList.toggle('mode-stop', nextMode === 'StopOnFinish');
         btnMode.classList.toggle('active', nextMode !== 'NoRepeat' && nextMode !== 'StopOnFinish');
 
-        this.sendPlaybackCommand('set_playback_mode', { mode: nextMode });
+        this.sendPlaybackCommand('set_playback_mode', { mode: nextMode }, ['playbackMode'], prevSnapshot);
       });
     }
 
     const btnShuffle = container.querySelector('#btn-toggle-shuffle');
     if (btnShuffle) {
       btnShuffle.addEventListener('click', () => {
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        if (!this.requireOnline()) return;
+        const player = this.getActivePlayer();
         const nextShuffle = player && player.telemetry ? !player.telemetry.isShuffle : !btnShuffle.classList.contains('active');
+        const prevSnapshot = player && player.telemetry ? { isShuffle: player.telemetry.isShuffle } : null;
         this.setOptimisticOverride('isShuffle', nextShuffle, 1500);
         if (player && player.telemetry) player.telemetry.isShuffle = nextShuffle;
         btnShuffle.classList.toggle('active', nextShuffle);
-        this.sendPlaybackCommand('toggle_shuffle');
+        this.sendPlaybackCommand('toggle_shuffle', {}, ['isShuffle'], prevSnapshot);
       });
     }
 
-    // Tucked-away Audio Options Popover
+    // Tucked-away Audio Options Popover (outside click is handled globally in init())
     const btnAudioOpt = container.querySelector('#btn-audio-options-toggle');
     const popover = container.querySelector('#rp-audio-popover');
     if (btnAudioOpt && popover) {
@@ -801,47 +1008,49 @@ class RemotePlayerView {
         popover.classList.toggle('open', this.audioPopoverOpen);
       });
 
-      document.addEventListener('click', (e) => {
-        if (!e.target.closest('.rp-audio-popover-wrapper') && this.audioPopoverOpen) {
-          this.audioPopoverOpen = false;
-          popover.classList.remove('open');
-        }
-      });
-
       popover.querySelectorAll('.rp-channel-option').forEach(opt => {
         opt.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (!this.requireOnline()) {
+            this.audioPopoverOpen = false;
+            popover.classList.remove('open');
+            return;
+          }
           const mode = opt.dataset.mode;
           const chanBadge = container.querySelector('#rp-channel-badge');
           if (chanBadge) chanBadge.textContent = mode;
           popover.querySelectorAll('.rp-channel-option').forEach(o => o.classList.toggle('selected', o.dataset.mode === mode));
-          const player = this.players.find(p => p.id === this.activePlayerId);
+          const player = this.getActivePlayer();
+          const prevSnapshot = player && player.telemetry ? { channelMode: player.telemetry.channelMode } : null;
           if (player && player.telemetry) player.telemetry.channelMode = mode;
-          this.sendPlaybackCommand('set_channel_mode', { mode });
+          this.setOptimisticOverride('channelMode', mode, 1500);
+          this.sendPlaybackCommand('set_channel_mode', { mode }, ['channelMode'], prevSnapshot);
           this.audioPopoverOpen = false;
           popover.classList.remove('open');
         });
       });
     }
 
-    // Tab buttons
-    container.querySelectorAll('.rp-tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+    // Delegated tab strip listener (survives re-renders cleanly)
+    const tabsStrip = container.querySelector('#rp-tabs-strip');
+    if (tabsStrip) {
+      tabsStrip.addEventListener('click', (e) => {
+        const btn = e.target.closest('.rp-tab-btn');
+        if (!btn) return;
         const tabId = btn.dataset.tabId;
         this.activeTabId = tabId;
         this.sendPlaybackCommand('select_tab', { tabId });
 
-        container.querySelectorAll('.rp-tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+        tabsStrip.querySelectorAll('.rp-tab-btn').forEach(b => b.classList.toggle('active', b === btn));
 
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        const player = this.getActivePlayer();
         const tracklist = container.querySelector('#rp-tracklist');
         if (tracklist && player && player.telemetry) {
           tracklist.innerHTML = this.renderTracklistHtml(player.telemetry.tabs);
-          this.bindTracklistEvents(container);
+          this.updateTracklistHighlights(container, player.telemetry);
         }
       });
-    });
+    }
 
     // Song Search Input
     const searchInput = container.querySelector('#rp-song-search');
@@ -851,11 +1060,11 @@ class RemotePlayerView {
         this.searchQuery = e.target.value;
         if (searchClear) searchClear.style.display = this.searchQuery ? 'block' : 'none';
 
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        const player = this.getActivePlayer();
         const tracklist = container.querySelector('#rp-tracklist');
         if (tracklist && player && player.telemetry) {
           tracklist.innerHTML = this.renderTracklistHtml(player.telemetry.tabs);
-          this.bindTracklistEvents(container);
+          this.updateTracklistHighlights(container, player.telemetry);
         }
       });
 
@@ -866,35 +1075,39 @@ class RemotePlayerView {
           searchClear.style.display = 'none';
           searchInput.focus();
 
-          const player = this.players.find(p => p.id === this.activePlayerId);
+          const player = this.getActivePlayer();
           const tracklist = container.querySelector('#rp-tracklist');
           if (tracklist && player && player.telemetry) {
             tracklist.innerHTML = this.renderTracklistHtml(player.telemetry.tabs);
-            this.bindTracklistEvents(container);
+            this.updateTracklistHighlights(container, player.telemetry);
           }
         });
       }
     }
 
-    this.bindTracklistEvents(container);
-  }
+    // Delegated track row click listener (survives re-renders cleanly)
+    const tracklist = container.querySelector('#rp-tracklist');
+    if (tracklist) {
+      tracklist.addEventListener('click', (e) => {
+        const row = e.target.closest('.rp-track-row');
+        if (!row) return;
+        if (!this.requireOnline()) return;
 
-  bindTracklistEvents(container) {
-    container.querySelectorAll('.rp-track-row').forEach(row => {
-      row.addEventListener('click', () => {
         const tabId = row.dataset.tabId;
         const trackIndex = parseInt(row.dataset.idx, 10);
+        const filePath = row.dataset.filepath || '';
         const rowTitle = row.querySelector('.rp-track-name');
         const titleText = rowTitle ? rowTitle.textContent.trim() : '';
 
-        // Optimistic overrides to prevent flicker from pending stale telemetry
         if (titleText) {
           this.setOptimisticOverride('trackTitle', titleText, 2000);
         }
+        if (filePath) {
+          this.setOptimisticOverride('trackFilePath', filePath, 2000);
+        }
         this.setOptimisticOverride('state', 'PLAYING', 2000);
 
-        // Optimistic track row highlight
-        container.querySelectorAll('.rp-track-row').forEach(r => {
+        tracklist.querySelectorAll('.rp-track-row').forEach(r => {
           r.classList.remove('playing');
           const idxEl = r.querySelector('.rp-track-idx');
           const origIdx = parseInt(r.dataset.idx, 10);
@@ -914,183 +1127,217 @@ class RemotePlayerView {
         }
 
         const playPauseIcon = container.querySelector('#rp-playpause-icon');
-        if (playPauseIcon) {
-          playPauseIcon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-        }
+        if (playPauseIcon) playPauseIcon.innerHTML = PAUSE_ICON_PATH;
 
-        const player = this.players.find(p => p.id === this.activePlayerId);
+        const player = this.getActivePlayer();
+        const prevSnapshot = player && player.telemetry
+          ? {
+              state: player.telemetry.state,
+              activeTabId: player.telemetry.activeTabId,
+              currentTrack: player.telemetry.currentTrack ? { ...player.telemetry.currentTrack } : null
+            }
+          : null;
         if (player && player.telemetry) {
           player.telemetry.state = 'PLAYING';
-          if (!player.telemetry.currentTrack) player.telemetry.currentTrack = {};
-          player.telemetry.currentTrack.title = titleText;
+          player.telemetry.activeTabId = tabId;
+          player.telemetry.currentTrack = {
+            ...(player.telemetry.currentTrack || {}),
+            title: titleText,
+            filePath
+          };
         }
 
-        this.sendPlaybackCommand('select_track', { tabId, trackIndex });
+        this.sendPlaybackCommand('select_track', { tabId, trackIndex, filePath }, ['trackTitle', 'trackFilePath', 'state'], prevSnapshot);
       });
+    }
+  }
+
+  updateTracklistHighlights(container, merged) {
+    const tracklist = container.querySelector('#rp-tracklist');
+    if (!tracklist || !merged) return;
+
+    const effectiveState = this.getEffectiveOverride('state', merged.state);
+    const effectiveTitle = this.getEffectiveOverride('trackTitle', merged.currentTrack ? (merged.currentTrack.title || '') : '');
+    const effectiveFilePath = this.getEffectiveOverride('trackFilePath', merged.currentTrack ? (merged.currentTrack.filePath || '') : '');
+    const normPath = (effectiveFilePath || '').trim().toLowerCase();
+    const normTitle = (effectiveTitle || '').trim().toLowerCase();
+    const isActiveTabPlaying = !merged.activeTabId || merged.activeTabId === this.activeTabId;
+
+    tracklist.querySelectorAll('.rp-track-row').forEach(row => {
+      const rowPath = (row.dataset.filepath || '').trim().toLowerCase();
+      const rowTitleEl = row.querySelector('.rp-track-name');
+      const rowTitle = rowTitleEl ? rowTitleEl.textContent.trim().toLowerCase() : '';
+      const idxEl = row.querySelector('.rp-track-idx');
+      const origIdx = parseInt(row.dataset.idx, 10);
+
+      let isMatch = false;
+      if (effectiveState !== 'STOPPED' && isActiveTabPlaying) {
+        if (normPath && rowPath) {
+          isMatch = rowPath === normPath;
+        } else if (normTitle) {
+          isMatch = rowTitle === normTitle;
+        }
+      }
+
+      if (isMatch) {
+        row.classList.add('playing');
+        if (idxEl) idxEl.textContent = '▶';
+      } else {
+        row.classList.remove('playing');
+        if (idxEl && !isNaN(origIdx)) idxEl.textContent = origIdx + 1;
+      }
     });
   }
 
-  applyTelemetry(telemetry) {
-    if (!telemetry || !this.activePlayerId) return;
+  applyTelemetry(merged, rawDelta = null) {
+    if (!merged || !this.activePlayerId) return;
+    const delta = rawDelta || merged;
     const container = document.getElementById('view-remote-player');
     if (!container) return;
 
-    // Keep internal player telemetry up-to-date
-    const player = this.players.find(p => p.id === this.activePlayerId);
-    if (player) {
-      player.telemetry = { ...(player.telemetry || {}), ...telemetry };
+    const player = this.getActivePlayer();
+    if (player && merged !== player.telemetry) {
+      player.telemetry = { ...(player.telemetry || {}), ...merged };
+    }
+
+    // Audio Output Device
+    const devEl = container.querySelector('#console-output-device');
+    if (devEl && delta.audioDevice !== undefined) {
+      devEl.textContent = merged.audioDevice ? `Audio: ${merged.audioDevice}` : '';
     }
 
     // Track Title (Optimistic lock check)
-    const incomingTitle = telemetry.currentTrack ? telemetry.currentTrack.title : '';
+    const incomingTitle = delta.currentTrack !== undefined
+      ? (delta.currentTrack ? delta.currentTrack.title || '' : '')
+      : undefined;
+    if (delta.currentTrack !== undefined && delta.currentTrack && delta.currentTrack.filePath) {
+      this.isOptimisticallyOverridden('trackFilePath', delta.currentTrack.filePath);
+    }
     if (!this.isOptimisticallyOverridden('trackTitle', incomingTitle)) {
       const titleEl = container.querySelector('#rp-hero-track-title');
-      if (titleEl && telemetry.currentTrack) {
-        titleEl.textContent = telemetry.currentTrack.title || 'Ready / Stopped';
-      } else if (titleEl && telemetry.state === 'STOPPED') {
-        titleEl.textContent = 'Ready / Stopped';
+      if (titleEl) {
+        if (merged.currentTrack && merged.currentTrack.title) {
+          titleEl.textContent = merged.currentTrack.title;
+        } else if (merged.state === 'STOPPED' || !merged.currentTrack) {
+          titleEl.textContent = 'Ready / Stopped';
+        }
       }
     }
 
     // State Pill & Play/Pause icon (Optimistic lock check)
-    if (!this.isOptimisticallyOverridden('state', telemetry.state)) {
+    if (!this.isOptimisticallyOverridden('state', delta.state)) {
       const stateEl = container.querySelector('#rp-hero-state-pill');
-      if (stateEl && telemetry.state) {
-        const state = telemetry.state;
-        stateEl.textContent = state;
-        stateEl.className = `rp-track-state-pill ${state.toLowerCase()}`;
+      const effectiveState = merged.state || 'STOPPED';
+      if (stateEl) {
+        stateEl.textContent = effectiveState;
+        stateEl.className = `rp-track-state-pill ${effectiveState.toLowerCase()}`;
       }
 
       const playPauseIcon = container.querySelector('#rp-playpause-icon');
-      if (playPauseIcon && telemetry.state) {
-        if (telemetry.state === 'PLAYING') {
-          playPauseIcon.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-        } else {
-          playPauseIcon.innerHTML = '<path d="M8 5v14l11-7z"/>';
-        }
+      if (playPauseIcon) {
+        playPauseIcon.innerHTML = effectiveState === 'PLAYING' ? PAUSE_ICON_PATH : PLAY_ICON_PATH;
       }
     }
 
     // Times & Scrubber (Optimistic lock check)
-    if (!this.isSeeking && !this.isOptimisticallyOverridden('progress', telemetry.progress)) {
+    if (!this.isSeeking && !this.isOptimisticallyOverridden('progress', delta.progress)) {
       const timeCur = container.querySelector('#rp-time-current');
       const timeTot = container.querySelector('#rp-time-total');
       const slider = container.querySelector('#rp-seek-slider');
 
-      if (timeCur && telemetry.currentTime) timeCur.textContent = telemetry.currentTime;
-      if (timeTot && telemetry.totalTime) timeTot.textContent = telemetry.totalTime;
+      if (timeCur && merged.currentTime && !this.isOptimisticallyOverridden('currentTime', delta.currentTime)) {
+        timeCur.textContent = merged.currentTime;
+      }
+      if (timeTot && merged.totalTime) timeTot.textContent = merged.totalTime;
 
-      if (slider && telemetry.progress !== undefined) {
-        slider.value = (telemetry.progress * 100).toFixed(1);
+      if (slider && merged.progress !== undefined) {
+        const clamped = Math.max(0, Math.min(1, Number(merged.progress) || 0));
+        slider.value = (clamped * 100).toFixed(1);
       }
     }
 
-    // Volume (No document.activeElement check; use !isChangingVolume and !isOptimisticallyOverridden)
+    // Volume
     const volSlider = container.querySelector('#rp-volume-slider');
     const volPct = container.querySelector('#rp-volume-pct');
-    if (volSlider && telemetry.volume !== undefined && !this.isChangingVolume && !this.isOptimisticallyOverridden('volume', telemetry.volume)) {
-      volSlider.value = telemetry.volume;
-      if (volPct) volPct.textContent = `${telemetry.volume}%`;
+    if (volSlider && merged.volume !== undefined && !this.isChangingVolume && !this.isOptimisticallyOverridden('volume', delta.volume)) {
+      volSlider.value = merged.volume;
+      if (volPct) volPct.textContent = `${merged.volume}%`;
     }
 
-    // Mute icon (Optimistic lock check)
-    if (!this.isOptimisticallyOverridden('isMuted', Boolean(telemetry.isMuted))) {
+    // Mute icon
+    const incomingMuted = delta.isMuted !== undefined ? Boolean(delta.isMuted) : undefined;
+    if (!this.isOptimisticallyOverridden('isMuted', incomingMuted)) {
       const muteIcon = container.querySelector('#rp-mute-icon');
-      if (muteIcon && telemetry.isMuted !== undefined) {
-        if (telemetry.isMuted) {
-          muteIcon.innerHTML = '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>';
-        } else {
-          muteIcon.innerHTML = '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>';
-        }
+      if (muteIcon && merged.isMuted !== undefined) {
+        muteIcon.innerHTML = merged.isMuted ? MUTE_ICON_PATH : UNMUTE_ICON_PATH;
       }
     }
 
-    // Loop mode & Shuffle (Optimistic lock check)
-    if (!this.isOptimisticallyOverridden('playbackMode', telemetry.playbackMode)) {
+    // Loop mode & Shuffle
+    if (!this.isOptimisticallyOverridden('playbackMode', delta.playbackMode)) {
       const loopText = container.querySelector('#rp-loop-mode-text');
       const loopIcon = container.querySelector('#rp-loop-mode-icon');
       const btnMode = container.querySelector('#btn-mode-cycle');
-      if (telemetry.playbackMode) {
-        if (loopText) loopText.textContent = this.formatPlaybackMode(telemetry.playbackMode);
-        if (loopIcon) loopIcon.innerHTML = this.getPlaybackModeIcon(telemetry.playbackMode);
+      if (merged.playbackMode) {
+        if (loopText) loopText.textContent = this.formatPlaybackMode(merged.playbackMode);
+        if (loopIcon) loopIcon.innerHTML = this.getPlaybackModeIcon(merged.playbackMode);
         if (btnMode) {
-          btnMode.classList.toggle('mode-stop', telemetry.playbackMode === 'StopOnFinish');
-          btnMode.classList.toggle('active', telemetry.playbackMode !== 'NoRepeat' && telemetry.playbackMode !== 'StopOnFinish');
+          btnMode.classList.toggle('mode-stop', merged.playbackMode === 'StopOnFinish');
+          btnMode.classList.toggle('active', merged.playbackMode !== 'NoRepeat' && merged.playbackMode !== 'StopOnFinish');
         }
       }
     }
 
-    if (!this.isOptimisticallyOverridden('isShuffle', Boolean(telemetry.isShuffle))) {
+    const incomingShuffle = delta.isShuffle !== undefined ? Boolean(delta.isShuffle) : undefined;
+    if (!this.isOptimisticallyOverridden('isShuffle', incomingShuffle)) {
       const btnShuffle = container.querySelector('#btn-toggle-shuffle');
-      if (btnShuffle && telemetry.isShuffle !== undefined) {
-        btnShuffle.classList.toggle('active', Boolean(telemetry.isShuffle));
+      if (btnShuffle && merged.isShuffle !== undefined) {
+        btnShuffle.classList.toggle('active', Boolean(merged.isShuffle));
       }
     }
 
-    // Audio channel mode (Optimistic lock check)
-    if (!this.isOptimisticallyOverridden('channelMode', telemetry.channelMode)) {
+    // Audio channel mode & popover selected option
+    if (!this.isOptimisticallyOverridden('channelMode', delta.channelMode)) {
       const chanBadge = container.querySelector('#rp-channel-badge');
-      if (chanBadge && telemetry.channelMode) {
-        chanBadge.textContent = telemetry.channelMode;
-      }
-    }
-
-    // Synchronize track list playing row highlight
-    const effectiveTitle = (this.optimisticOverrides['trackTitle'] && Date.now() <= this.optimisticOverrides['trackTitle'].expiresAt)
-      ? this.optimisticOverrides['trackTitle'].value
-      : (telemetry.currentTrack ? (telemetry.currentTrack.title || '') : '');
-
-    const effectiveState = (this.optimisticOverrides['state'] && Date.now() <= this.optimisticOverrides['state'].expiresAt)
-      ? this.optimisticOverrides['state'].value
-      : telemetry.state;
-
-    const tracklist = container.querySelector('#rp-tracklist');
-    if (tracklist) {
-      const playingTitle = effectiveTitle.trim().toLowerCase();
-      tracklist.querySelectorAll('.rp-track-row').forEach(row => {
-        const rowTitleEl = row.querySelector('.rp-track-name');
-        const rowTitle = rowTitleEl ? rowTitleEl.textContent.trim().toLowerCase() : '';
-        const idxEl = row.querySelector('.rp-track-idx');
-        const origIdx = parseInt(row.dataset.idx, 10);
-
-        if (playingTitle && rowTitle === playingTitle && effectiveState !== 'STOPPED') {
-          row.classList.add('playing');
-          if (idxEl) idxEl.textContent = '▶';
-        } else {
-          row.classList.remove('playing');
-          if (idxEl && !isNaN(origIdx)) idxEl.textContent = origIdx + 1;
-        }
+      const effectiveChannel = merged.channelMode || 'Stereo';
+      if (chanBadge) chanBadge.textContent = effectiveChannel;
+      container.querySelectorAll('.rp-channel-option').forEach(o => {
+        o.classList.toggle('selected', o.dataset.mode === effectiveChannel);
       });
     }
 
-    // Synchronize tabs if needed
-    if (telemetry.tabs && telemetry.tabs.length > 0) {
+    // Synchronize tabs and tracklist whenever the payload includes a tabs snapshot (including empty array [])
+    if (Array.isArray(delta.tabs)) {
+      this.ensureValidActiveTab(delta.tabs, merged.activeTabId);
+
       const tabsStrip = container.querySelector('#rp-tabs-strip');
-      if (tabsStrip && (!tabsStrip.children.length || tabsStrip.children.length !== telemetry.tabs.length)) {
-        tabsStrip.innerHTML = this.renderTabsHtml(telemetry.tabs);
-        tabsStrip.querySelectorAll('.rp-tab-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const tabId = btn.dataset.tabId;
-            this.activeTabId = tabId;
-            this.sendPlaybackCommand('select_tab', { tabId });
-            tabsStrip.querySelectorAll('.rp-tab-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            if (tracklist && player && player.telemetry) {
-              tracklist.innerHTML = this.renderTracklistHtml(player.telemetry.tabs);
-              this.bindTracklistEvents(container);
-            }
-          });
-        });
+      if (tabsStrip) {
+        const scrollLeft = tabsStrip.scrollLeft;
+        tabsStrip.innerHTML = this.renderTabsHtml(delta.tabs);
+        tabsStrip.scrollLeft = scrollLeft;
+      }
+
+      const tracklist = container.querySelector('#rp-tracklist');
+      if (tracklist) {
+        const scrollTop = tracklist.scrollTop;
+        tracklist.innerHTML = this.renderTracklistHtml(delta.tabs);
+        tracklist.scrollTop = scrollTop;
       }
     }
+
+    // Always synchronize active playing row highlight using merged state
+    this.updateTracklistHighlights(container, merged);
   }
 
   updateConsoleHeader() {
     const container = document.getElementById('view-remote-player');
     if (!container || !this.activePlayerId) return;
 
-    const player = this.players.find(p => p.id === this.activePlayerId);
+    const player = this.getActivePlayer();
     if (!player) return;
+
+    const consoleEl = container.querySelector('.rp-console');
+    if (consoleEl) consoleEl.classList.toggle('offline', !player.is_online);
 
     const nameEl = container.querySelector('#console-player-name');
     if (nameEl) nameEl.textContent = player.name || 'NS Player';
@@ -1100,13 +1347,30 @@ class RemotePlayerView {
       pill.className = player.is_online ? 'rp-badge-online' : 'rp-badge-offline';
       pill.innerHTML = `<span class="rp-dot"></span> ${player.is_online ? 'Online' : 'Offline'}`;
     }
+
+    const devEl = container.querySelector('#console-output-device');
+    if (devEl && player.telemetry && player.telemetry.audioDevice !== undefined) {
+      devEl.textContent = player.telemetry.audioDevice ? `Audio: ${player.telemetry.audioDevice}` : '';
+    }
   }
 
-  sendPlaybackCommand(command, params = {}) {
+  rollbackOptimistic(overrideKeys, prevSnapshot = null) {
+    if (overrideKeys && overrideKeys.length > 0) {
+      this.clearOptimisticOverrides(overrideKeys);
+    }
+    const player = this.getActivePlayer();
+    if (player && player.telemetry) {
+      if (prevSnapshot && typeof prevSnapshot === 'object') {
+        Object.assign(player.telemetry, prevSnapshot);
+      }
+      this.applyTelemetry(player.telemetry, player.telemetry);
+    }
+  }
+
+  sendPlaybackCommand(command, params = {}, optimisticKeys = null, prevSnapshot = null) {
     if (!this.activePlayerId) return;
 
     const socket = window.socket || (window.socketClient && window.socketClient.socket);
-    // Use live Socket.IO connection if available
     if (socket && socket.connected) {
       socket.emit('remote_player:command', {
         playerId: this.activePlayerId,
@@ -1114,19 +1378,22 @@ class RemotePlayerView {
         params
       }, (res) => {
         if (res && res.error) {
+          this.rollbackOptimistic(optimisticKeys, prevSnapshot);
           if (window.helpers && window.helpers.showToast) {
             window.helpers.showToast(res.message || res.error, 'error');
           }
         }
       });
     } else {
-      // Fallback to REST API
+      const handleErr = (err) => {
+        this.rollbackOptimistic(optimisticKeys, prevSnapshot);
+        if (window.helpers && window.helpers.showToast) {
+          window.helpers.showToast(err.message || 'Command failed', 'error');
+        }
+      };
+
       if (window.api && window.api.remotePlayers && typeof window.api.remotePlayers.sendCommand === 'function') {
-        window.api.remotePlayers.sendCommand(this.activePlayerId, command, params).catch(err => {
-          if (window.helpers && window.helpers.showToast) {
-            window.helpers.showToast(err.message || 'Command failed', 'error');
-          }
-        });
+        window.api.remotePlayers.sendCommand(this.activePlayerId, command, params).catch(handleErr);
       } else {
         fetch(`/api/remote-players/${encodeURIComponent(this.activePlayerId)}/command`, {
           method: 'POST',
@@ -1135,15 +1402,22 @@ class RemotePlayerView {
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({ command, params })
-        }).catch(err => console.error('Command failed:', err));
+        }).then(r => {
+          if (!r.ok) return r.json().then(d => { throw new Error(d.message || 'Command failed'); });
+        }).catch(handleErr);
       }
     }
   }
 
   formatSeconds(totalSec) {
     if (isNaN(totalSec) || totalSec < 0) return '00:00';
-    const m = Math.floor(totalSec / 60);
-    const s = Math.floor(totalSec % 60);
+    const whole = Math.floor(totalSec);
+    const h = Math.floor(whole / 3600);
+    const m = Math.floor((whole % 3600) / 60);
+    const s = whole % 60;
+    if (h > 0) {
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
@@ -1174,7 +1448,7 @@ class RemotePlayerView {
       return;
     }
 
-    const host = window.location.origin;
+    const host = safeEscape(window.location.origin);
     const modalEl = document.createElement('div');
     modalEl.id = 'rp-pairing-modal-overlay';
     modalEl.className = 'rp-modal-overlay';
@@ -1185,10 +1459,10 @@ class RemotePlayerView {
           Pair New Remote Player
         </h2>
         <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">
-          Open NS Player on your playback PC, click <strong>Remote Link</strong> in the title bar, and enter this code:
+          Open NS Player on your playback PC, click <strong>Remote</strong> at the bottom-left of the sidebar, and enter this code:
         </p>
 
-        <div class="rp-code-display" id="rp-modal-code">${codeData.code}</div>
+        <div class="rp-code-display" id="rp-modal-code">${safeEscape(codeData.code)}</div>
 
         <div class="rp-timer-pill" id="rp-modal-timer">Code expires in 5:00</div>
 
@@ -1205,11 +1479,14 @@ class RemotePlayerView {
 
     document.body.appendChild(modalEl);
 
+    modalEl.addEventListener('click', (e) => {
+      if (e.target === modalEl) this.closePairingModal();
+    });
+
     modalEl.querySelector('#btn-cancel-pairing').addEventListener('click', () => {
       this.closePairingModal();
     });
 
-    // Countdown timer
     let remaining = codeData.expiresInSeconds || 300;
     this.pairModalTimer = setInterval(() => {
       remaining--;

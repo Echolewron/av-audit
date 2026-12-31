@@ -71,7 +71,7 @@ function setupSocketHandler(io) {
 
     // --- NS Player Registration & Telemetry ---
     socket.on('player:register', (payload, ack) => {
-      const result = remotePlayerService.handlePlayerRegister(socket, payload);
+      const result = remotePlayerService.handlePlayerRegister(socket, payload || {});
       if (typeof ack === 'function') {
         ack(result);
       }
@@ -79,16 +79,19 @@ function setupSocketHandler(io) {
     });
 
     socket.on('player:telemetry', (payload) => {
-      const pId = socket.playerId || (payload && payload.playerId);
-      if (pId) {
-        remotePlayerService.handlePlayerTelemetry(pId, payload);
-      }
+      if (!socket.playerId) return;
+      remotePlayerService.handlePlayerTelemetry(socket.playerId, payload, socket);
     });
 
     // --- Web Client Commands to NS Player ---
-    socket.on('remote_player:command', ({ playerId, command, params }, ack) => {
-      // Check permissions
-      if (socket.user && !socket.user.isAdmin) {
+    socket.on('remote_player:command', (payload, ack) => {
+      if (!socket.user) {
+        const errRes = { success: false, error: 'UNAUTHENTICATED', message: 'Authentication required to control playback.' };
+        if (typeof ack === 'function') ack(errRes);
+        return;
+      }
+
+      if (!socket.user.isAdmin) {
         const permitted = hasPermission(socket.user.permissions, 'remote_player', 'control_playback', socket.user.isAdmin);
         if (!permitted) {
           const errRes = { success: false, error: 'PERMISSION_DENIED', message: 'You do not have permission to control playback.' };
@@ -98,10 +101,11 @@ function setupSocketHandler(io) {
       }
 
       try {
+        const { playerId, command, params } = payload || {};
         const result = remotePlayerService.sendCommand(playerId, command, params);
         if (typeof ack === 'function') ack(result);
       } catch (err) {
-        if (typeof ack === 'function') ack({ success: false, error: err.message });
+        if (typeof ack === 'function') ack({ success: false, error: err.code || 'COMMAND_FAILED', message: err.message });
       }
     });
 
